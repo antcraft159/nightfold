@@ -61,15 +61,19 @@ export function healHero(s: BattleState, slot: Slot, amount: number): void {
 }
 
 /** 여울틀이 병사 대신 받는 몫을 떼어 내고 병사에게 남는 피해를 돌려준다. */
-function shareWithGuard(s: BattleState, u: Soldier, amount: number): number {
-  const g = s.guards.find((v) => s.tick < v.until && v.left > 0 && Math.abs(v.x - u.x) <= v.radiusM + EPS);
+function shareWithGuard(s: BattleState, u: Soldier, amount: number, report: (slot: Slot, lost: number, absorbed: number) => void): number {
+  // 대기석에서 쓰러지지는 않는다. 더 버틸 수 없으면 대신 받지 않는다.
+  const g = s.guards.find((v) => s.tick < v.until && v.left > 0 && s.heroes[v.slot].hp > 1 && Math.abs(v.x - u.x) <= v.radiusM + EPS);
   if (!g) return amount;
   const taken = Math.min(g.left, Math.round(amount * g.share));
   g.left -= taken;
   const h = s.heroes[g.slot];
-  // 대기석에서 쓰러지지는 않는다. 버틸 수 없으면 보호가 끝난다.
-  const lost = Math.min(h.hp - 1, computeDamage(taken, 1, heroDefense(s, g.slot)));
-  h.hp -= Math.max(0, lost);
+  const dealt = computeDamage(taken, 1, heroDefense(s, g.slot));
+  const absorbed = Math.min(shieldOf(s, h), dealt);
+  h.shield.amount -= absorbed;
+  const lost = Math.min(h.hp - 1, dealt - absorbed);
+  h.hp -= lost;
+  report(g.slot, lost, absorbed);
   if (h.hp <= 1) g.left = 0;
   return amount - taken;
 }
@@ -93,7 +97,14 @@ function applyOne(s: BattleState, p: PendingDamage): void {
       const id = p.ref.id;
       const u = s.soldiers.find((v) => v.id === id);
       if (!u || u.hp <= 0) return;
-      const { lost, absorbed } = absorb(s, u, shareWithGuard(s, u, p.amount));
+      const { lost, absorbed } = absorb(
+        s,
+        u,
+        shareWithGuard(s, u, p.amount, (slot, guardLost, guardAbsorbed) => {
+          record(guardLost);
+          if (slot === s.active) emit('hero', slot, s.heroX, guardLost, guardAbsorbed);
+        }),
+      );
       record(lost);
       emit('soldier', u.id, u.x, lost, absorbed);
       return;

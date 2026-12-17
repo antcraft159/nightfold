@@ -9,11 +9,11 @@ interface AllyTarget {
   order: number;
 }
 
-/** 가까운 순, 같으면 먼저 생성된 순. */
 /** 공중의 적은 사수와 대원만 맞힐 수 있다. 사수는 공중을 먼저 노린다. */
 type Aim = 'any' | 'ground' | 'preferFlying';
 const aimOf = (u: Soldier): Aim => (u.kind === 'ranged' ? 'preferFlying' : 'ground');
 
+/** 가까운 순, 같으면 먼저 생성된 순 */
 function nearestEnemy(s: BattleState, x: number, range: number, aim: Aim = 'any'): Enemy | undefined {
   let best: Enemy | undefined;
   for (const e of s.enemies) {
@@ -163,10 +163,18 @@ function landShells(s: BattleState): void {
   s.shells = s.shells.filter((v) => s.tick < v.landTick);
 }
 
+/** 빈 날짜: 막 공격하려는 순간에 한 번 늦춘다. 걸어오는 동안 지연이 사라지지 않는다. */
+function postponed(s: BattleState, e: Enemy): boolean {
+  if (e.attackDelay <= 0) return false;
+  e.attackReadyTick = s.tick + e.attackDelay;
+  e.attackDelay = 0;
+  return true;
+}
+
 function minionAttack(s: BattleState, e: Enemy): void {
   if (!isMinion(e) || s.tick < e.attackReadyTick || s.tick < e.recoverUntil || isStunned(s, e) || lureFor(s, e)) return;
   const t = enemyTarget(s, e);
-  if (!t) return;
+  if (!t || postponed(s, e)) return;
   const def = statsOf(s, e);
   e.attackReadyTick = s.tick + def.attackTicks;
   s.events.push({ type: 'attack', by: 'enemy', id: e.id, kind: e.kind, fromX: e.x, toX: t.x });
@@ -194,7 +202,9 @@ function aimBossSkill(s: BattleState): number[] {
 function landBossSkill(s: BattleState, e: Enemy): void {
   const p = s.data.boss.pattern;
   const zones = bossDanger(s);
-  const hits = (x: number) => zones.some((z) => x >= z.from - EPS && x <= z.to + EPS);
+  // 인쇄판은 중심에서 꼭 2m 벗어나면 안전하다.
+  const edge = p.type === 'plates' ? -EPS : EPS;
+  const hits = (x: number) => zones.some((z) => x >= z.from - edge && x <= z.to + edge);
   switch (p.type) {
     case 'slam':
       for (const t of alliesInRange(s, e.x, p.radiusM)) hitAlly(s, t.ref, p.damage, 'slam');
@@ -242,7 +252,7 @@ function bossAct(s: BattleState): void {
   }
   if (s.tick < e.attackReadyTick) return;
   const t = enemyTarget(s, e);
-  if (!t) return;
+  if (!t || postponed(s, e)) return;
   e.attackReadyTick = s.tick + def.attackTicks;
   hitAlly(s, t.ref, def.atk, e.kind);
   s.events.push({ type: 'attack', by: 'enemy', id: e.id, kind: e.kind, fromX: e.x, toX: t.x });

@@ -57,6 +57,8 @@ export interface Enemy {
   defDown: number;
   defDownUntil: number;
   attackReadyTick: number;
+  /** 다음 공격을 한 번 늦출 틱 수 */
+  attackDelay: number;
   /** 돌격 후 경직이 끝나는 틱 */
   recoverUntil: number;
   inkUntil: number;

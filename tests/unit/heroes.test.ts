@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import core from '../../data/core.json';
 import { stepBattle } from '../../src/core/battle';
-import { hitAlly } from '../../src/core/combat';
+import { grantShield, hitAlly } from '../../src/core/combat';
 import { spawnBoss, spawnEnemy } from '../../src/core/director';
 import { type BattleState, type Commands, createBattle, type EnemyKind, IDLE, isInked, shieldOf, type Soldier } from '../../src/core/state';
 import type { SoldierKind } from '../../src/data/battleData';
@@ -134,6 +134,46 @@ describe('대원 기술과 마무리', () => {
       expect(lost(u)).toBe(60 + 2000 - 460);
     }
   });
+  it('여울틀: 대신 받은 피해는 보호막부터 줄고 패인 집계에 남는다', () => {
+    const s = arena('여울틀');
+    const u = soldier(s, 31);
+    useThird(s);
+    u.shield.amount = 0;
+    hitAlly(s, { t: 'soldier', id: u.id }, 200, 'gun');
+    step(s);
+    // 몫 80 을 방어력 100 으로 줄여 40. 덧대기 180 에서 먼저 빠진다.
+    expect([shieldOf(s, s.heroes[2]), s.heroes[2].hp, lost(u)]).toEqual([140, 1800, 120]);
+    s.heroes[2].shield.amount = 0;
+    hitAlly(s, { t: 'soldier', id: u.id }, 200, 'gun');
+    step(s);
+    expect([s.heroes[2].hp, s.stats.taken.gun]).toEqual([1760, 120 + 120 + 40]);
+  });
+  it('여울틀: 더 버틸 수 없으면 대신 받지 않는다', () => {
+    const s = arena('여울틀');
+    const u = soldier(s, 31);
+    use(s);
+    s.heroes[2].hp = 1;
+    hitAlly(s, { t: 'soldier', id: u.id }, 300, 'scout');
+    step(s);
+    expect([lost(u), s.heroes[2].hp]).toEqual([300, 1]);
+  });
+  it('모서리잠: 가장 먼 적이 여럿이면 먼저 나온 적', () => {
+    const s = arena('모서리잠');
+    const [a, b] = [enemy(s, 38), enemy(s, 38)];
+    use(s);
+    expect([lost(a) > 0, lost(b)]).toEqual([true, 0]);
+  });
+  it('보호막: 작은 것으로 큰 것의 시간을 늘리지 못한다', () => {
+    const s = arena('먹솔');
+    const u = soldier(s, 30);
+    grantShield(s, u, 300, 60);
+    grantShield(s, u, 180, 600);
+    run(s, 61);
+    expect(shieldOf(s, u)).toBe(0);
+    grantShield(s, u, 100, 600);
+    grantShield(s, u, 180, 60);
+    expect(shieldOf(s, u)).toBe(180);
+  });
   it('바람귀: 가까운 적을 넘어 2m 뒤로, 바람개비가 적을 부른다', () => {
     const s = arena('바람귀');
     const e = enemy(s, 34);
@@ -165,11 +205,22 @@ describe('대원 기술과 마무리', () => {
   it('날접쇠(영입): 앞의 둘이 1초 늦게 공격하고 먹표 3초', () => {
     const s = arena('날접쇠');
     const es = [31, 32, 33].map((x) => enemy(s, x));
-    for (const e of es) e.attackReadyTick = 30;
     const t = s.tick;
     useThird(s);
-    expect(es.map((e) => e.attackReadyTick)).toEqual([90, 90, 30]);
     expect(es.map((e) => e.inkUntil)).toEqual([t + 180, t + 180, 0]);
+  });
+  it('날접쇠(영입): 걸어오는 적도 닿은 뒤 1초 늦게 때린다', () => {
+    const firstHit = (use: boolean) => {
+      const s = arena('날접쇠');
+      enemy(s, 38, 'scout', false);
+      step(s, { swap: 2, skill: use });
+      for (let i = 0; i < 900; i++) {
+        step(s);
+        if (s.events.some((v) => v.type === 'attack' && v.by === 'enemy')) return s.tick;
+      }
+      throw new Error('공격하지 않음');
+    };
+    expect(firstHit(true) - firstHit(false)).toBe(60);
   });
   it('씨앗금고(영입): 병사 둘 보호막 220, 끝날 때 적을 2m 민다', () => {
     const s = arena('씨앗금고');
@@ -262,7 +313,7 @@ describe('보스의 전투 패턴', () => {
       run(s, 120);
       return 1000 - s.heroes[0].hp;
     };
-    expect([38, 40, 42.5, 45, 47.2].map(place)).toEqual([250, 250, 0, 250, 0]);
+    expect([38, 40, 42.5, 45, 47.2].map(place)).toEqual([0, 250, 0, 250, 0]); // 중심에서 꼭 2m 인 38m 는 안전
   });
   it('큰 기술 예고 중 먹표와 맞쪽 인쇄 두 번이면 전용 보스도 끊긴다', () => {
     for (const stage of ['1-3', '2-3', '3-3']) {

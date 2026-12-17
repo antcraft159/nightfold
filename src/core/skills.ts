@@ -137,7 +137,7 @@ function cast(s: BattleState, slot: Slot, skill: SkillDef, atk: number, third: b
       if (third) for (const h of s.heroes) if (h.slot !== slot) healHero(s, h.slot, s.data.heroes[h.slot].hp * skill.finisher.benchHealFraction);
       return;
     case 'snipe': {
-      const e = around(s, skill.rangeM).at(-1);
+      const e = around(s, skill.rangeM).sort((a, b) => Math.abs(b.x - x) - Math.abs(a.x - x) || a.id - b.id)[0];
       if (!e) return;
       hitEnemy(s, e, atk, skill.damageScale, true);
       s.events.push({ type: 'snipe', fromX: x, toX: e.x });
@@ -199,7 +199,7 @@ function cast(s: BattleState, slot: Slot, skill: SkillDef, atk: number, third: b
     case 'delay': {
       const targets = ahead(s, skill.rangeM).filter((e) => e.kind !== 'wall').slice(0, skill.targets);
       for (const e of targets) {
-        e.attackReadyTick = Math.max(e.attackReadyTick, s.tick) + skill.delayTicks;
+        e.attackDelay = skill.delayTicks;
         if (third) inkEnemy(s, e, skill.finisher.inkMarkTicks);
       }
       return;

@@ -34,6 +34,7 @@ export function spawnEnemy(s: BattleState, kind: EnemyKind, x: number): Enemy {
     defDown: 0,
     defDownUntil: 0,
     attackReadyTick: s.tick,
+    attackDelay: 0,
     recoverUntil: 0,
     inkUntil: 0,
     slowUntil: 0,
