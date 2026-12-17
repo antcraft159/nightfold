@@ -18,7 +18,11 @@ npm run dev        # http://localhost:5173
 | `npm run test:browser` | 설치된 Chrome 으로 키보드·터치 시험. `-- webkit` 은 `npx playwright-core install webkit` 뒤에 쓴다 |
 | `npm run build` / `npm run preview` | `dist/` 생성 / 로컬에서 확인 |
 
-서버, 계정, 외부 API 는 쓰지 않는다. 출시 승인 전에는 공개 배포하지 않는다.
+서버, 계정, 외부 API 는 쓰지 않는다.
+
+## 배포
+
+`main` 에 푸시하면 `.github/workflows/pages.yml` 이 시험과 빌드를 거쳐 GitHub Pages(https://antcraft159.github.io/nightfold/)에 올린다. 저장소 Settings → Pages → Source 가 GitHub Actions 여야 한다. `dist/` 만 공개하며 기획 원본은 올리지 않는다.
 
 ## 조작
 
@@ -68,4 +72,4 @@ npm run dev        # http://localhost:5173
 
 ## 자료 출처
 
-그림과 효과음은 모두 이 저장소의 코드로 만들었고 글꼴은 기기 기본 글꼴이다. 게임에 포함되는 외부 코드는 Phaser 4.3.0 (MIT) 하나다. 개발 도구는 Vite(MIT), Vitest(MIT), TypeScript(Apache-2.0), playwright-core(Apache-2.0)이며 결과물에 들어가지 않는다. 상표와 출시용 검토는 하지 않았다.
+그림과 효과음은 모두 이 저장소의 코드로 만들었고 글꼴은 기기 기본 글꼴이다. 게임에 포함되는 외부 코드는 Phaser 4.3.0 (MIT) 하나다. 개발 도구는 Vite(MIT), Vitest(MIT), TypeScript(Apache-2.0), playwright-core(Apache-2.0)이며 결과물에 들어가지 않는다. 포함된 코드의 고지문은 빌드 때 `licenses.md` 로 함께 나간다. 상표와 출시용 검토는 하지 않았다.
