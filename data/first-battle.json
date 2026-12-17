@@ -1,0 +1,325 @@
+{
+  "version": 1,
+  "title": "밤접이 수선국",
+  "stageId": "1-1",
+  "stage": "먹물 광장",
+  "ticksPerSecond": 60,
+  "maxSeconds": 240,
+  "meters": 100,
+  "units": "거리는 m, 속도는 m/s, 시간은 Seconds 또는 60Hz Ticks. 피해와 회복량은 양수로 기록한다. 현재 스테이지에 한해 지정한 사거리와 예고 시간은 초기 시험값이다.",
+  "base": {
+    "x": 0,
+    "hp": 6000,
+    "spawnX": 2,
+    "heroStartX": 6
+  },
+  "cutter": {
+    "x": 100,
+    "hp": 4500,
+    "lockedUntil": "wardenDefeated"
+  },
+  "checkpoints": [
+    {
+      "x": 25,
+      "trigger": "firstAlliedSoldier",
+      "gain": 15,
+      "once": true
+    },
+    {
+      "x": 50,
+      "radiusM": 4,
+      "holdTicks": 180,
+      "trigger": "alliedSoldierWithoutEnemy",
+      "newSpawnX": 45,
+      "once": true
+    }
+  ],
+  "command": {
+    "initial": 50,
+    "cap": 100,
+    "gainPerSecond": 5,
+    "allyMinionCap": 12
+  },
+  "heroes": [
+    {
+      "id": "NF-001-01",
+      "name": "먹솔",
+      "role": "제어",
+      "silhouette": "나무 손잡이를 등에 멘 오소리. 꼬리가 넓적한 먹솔이다.",
+      "hp": 1000,
+      "atk": 90,
+      "def": 20,
+      "attackRangeM": 8,
+      "basicAttackTicks": 60,
+      "speedMps": 5,
+      "skill": {
+        "name": "주소 찍기",
+        "cooldownTicks": 780,
+        "kind": "inkLane",
+        "lengthM": 8,
+        "lifeTicks": 240,
+        "inkMarkTicks": 240,
+        "uniqueTargets": 5,
+        "markOnPlacement": true,
+        "finisher": {
+          "markedSlow": 0.6,
+          "durationTicks": 180
+        }
+      }
+    },
+    {
+      "id": "NF-008-01",
+      "name": "톱니비",
+      "role": "기동",
+      "silhouette": "세모 편지봉투 몸체에 외발 톱니가 달린 우편 기계.",
+      "hp": 1050,
+      "atk": 110,
+      "def": 20,
+      "attackRangeM": 3,
+      "basicAttackTicks": 60,
+      "speedMps": 5,
+      "skill": {
+        "name": "책갈피 급행",
+        "cooldownTicks": 540,
+        "kind": "dash",
+        "distanceM": 5,
+        "damageScale": 0.9,
+        "oncePerTarget": true,
+        "finisher": {
+          "allyMinionSpeedBonus": 0.6,
+          "durationTicks": 300
+        }
+      }
+    },
+    {
+      "id": "NF-015-01",
+      "name": "달각손",
+      "role": "근접",
+      "silhouette": "구리 집게 두 짝이 가슴을 감싸는 짧은 다리의 인쇄공.",
+      "hp": 1350,
+      "atk": 125,
+      "def": 35,
+      "attackRangeM": 2,
+      "basicAttackTicks": 60,
+      "speedMps": 5,
+      "skill": {
+        "name": "맞쪽 인쇄",
+        "cooldownTicks": 600,
+        "kind": "press",
+        "radiusM": 3,
+        "damageScale": 1.6,
+        "finisher": {
+          "baseExtraScale": 1.6,
+          "inkMarkedExtraScale": 2.2
+        }
+      }
+    }
+  ],
+  "relay": {
+    "maxGapTicksInclusive": 180,
+    "swapCooldownTicks": 36,
+    "distinctSlots": 3,
+    "respawnTicks": 900,
+    "respawnFraction": 0.5,
+    "foldMinDistanceM": 4,
+    "foldMaxEnemies": 5,
+    "foldOrder": "nearestEndThenSpawnId",
+    "shieldIfUnder4M": {
+      "radiusM": 4,
+      "amount": 180,
+      "durationTicks": 180
+    },
+    "order": [
+      "acceptSkill",
+      "samplePreSkillX",
+      "foldOrShieldOnThird",
+      "baseSkill",
+      "finisherOnThird",
+      "consumeChainOnThird"
+    ]
+  },
+  "soldiers": [
+    {
+      "id": "shield",
+      "name": "방패병",
+      "key": "Q",
+      "cost": 20,
+      "cooldownTicks": 240,
+      "hp": 620,
+      "atk": 28,
+      "attackTicks": 72,
+      "speedMps": 2,
+      "attackRangeM": 1.5,
+      "note": "일반 적 2명까지 정지"
+    },
+    {
+      "id": "ranged",
+      "name": "사수",
+      "key": "W",
+      "cost": 30,
+      "cooldownTicks": 360,
+      "hp": 240,
+      "atk": 48,
+      "attackTicks": 60,
+      "speedMps": 1.6,
+      "attackRangeM": 9,
+      "note": "공중 우선"
+    },
+    {
+      "id": "siege",
+      "name": "공성병",
+      "key": "E",
+      "cost": 45,
+      "cooldownTicks": 600,
+      "hp": 390,
+      "atk": 85,
+      "attackTicks": 120,
+      "speedMps": 1.6,
+      "attackRangeM": 6,
+      "note": "구조물 피해 2.5배"
+    }
+  ],
+  "enemies": [
+    {
+      "id": "scout",
+      "name": "정찰병",
+      "hp": 260,
+      "def": 10,
+      "speedMps": 2,
+      "atk": 30,
+      "attackTicks": 60,
+      "attackRangeM": 1.5
+    },
+    {
+      "id": "block",
+      "name": "방패병",
+      "hp": 680,
+      "def": 45,
+      "speedMps": 1.2,
+      "atk": 45,
+      "attackTicks": 90,
+      "attackRangeM": 1.5
+    },
+    {
+      "id": "gun",
+      "name": "포병",
+      "hp": 230,
+      "def": 5,
+      "speedMps": 1,
+      "atk": 95,
+      "attackTicks": 180,
+      "attackRangeM": 12
+    },
+    {
+      "id": "rush",
+      "name": "돌격병",
+      "hp": 380,
+      "def": 15,
+      "speedMps": 3.5,
+      "atk": 100,
+      "attackTicks": 120,
+      "attackRangeM": 1.5
+    }
+  ],
+  "waves": [
+    {
+      "atSeconds": 12,
+      "spawnX": 32,
+      "units": {
+        "scout": 5
+      }
+    },
+    {
+      "atSeconds": 35,
+      "spawnX": "min(95,frontX+18)",
+      "units": {
+        "block": 2,
+        "scout": 4
+      }
+    },
+    {
+      "atSeconds": 65,
+      "spawnX": "min(95,frontX+18)",
+      "units": {
+        "gun": 2,
+        "scout": 3
+      }
+    },
+    {
+      "atSeconds": 95,
+      "spawnX": "min(95,frontX+18)",
+      "units": {
+        "rush": 3
+      }
+    },
+    {
+      "atSeconds": 150,
+      "spawnX": "min(95,frontX+18)",
+      "units": {
+        "scout": 3
+      }
+    },
+    {
+      "atSeconds": 180,
+      "spawnX": "min(95,frontX+18)",
+      "units": {
+        "scout": 3
+      }
+    },
+    {
+      "atSeconds": 210,
+      "spawnX": "min(95,frontX+18)",
+      "units": {
+        "scout": 3
+      }
+    }
+  ],
+  "boss": {
+    "id": "warden",
+    "name": "재단 파수꾼",
+    "spawnX": 85,
+    "once": true,
+    "spawnWhenAny": {
+      "elapsedSeconds": 120,
+      "allyCrossesM": 75
+    },
+    "hp": 4800,
+    "def": 25,
+    "speedMps": 1,
+    "atk": 90,
+    "attackTicks": 120,
+    "attackRangeM": 2,
+    "slam": {
+      "intervalTicks": 480,
+      "warningTicks": 120,
+      "damage": 240,
+      "radiusM": 4
+    },
+    "stagger": {
+      "threshold": 100,
+      "hardControlGain": 25,
+      "pressHitWhenMarkedDuringWindUp": 50,
+      "stunnedTicks": 240,
+      "damageTakenMult": 1.3
+    }
+  },
+  "notes": [
+    "적은 왼쪽으로, 병사는 오른쪽으로 움직인다. 대원은 최근 수평 이동 방향을 바라보며 우측으로 시작한다. 전방 기술은 그 방향을 쓴다. 공격할 수 있는 가장 가까운 적이 기본 공격 우선이다.",
+    "생성 위치가 겹치면 재단기 방향으로 벌린다. 일반 돌격병은 충돌 후 120틱 멈춘다. 정규 병사와 두 기지의 방어력은 첫 판에서 0으로 둔다.",
+    "먹선은 현재 구간 안의 적부터 판정하고 ID별 한 번만 찍는다. 무력화 중 추가 무력화 수치는 무시한다. 길 접기는 보스와 구조물을 옮기지 않는다.",
+    "거리 비교는 부동소수점 경계 오류를 피한다. 길을 접으면 닫힌 구간의 일반 적(양 끝 포함)을 셋째 기술 직전 위치로 이동한다.",
+    "감속과 먹표는 갱신 시 더 긴 남은 시간으로 정한다. 실패 입력은 비용, 연계, 대기시간을 바꾸지 않는다.",
+    "구역 출현은 75m 통과와 120초 경과 중 빠른 시점에 한 번이다. 파수꾼의 첫 강타 예고는 출현 8초 뒤 시작하며 2초 후 발동한다.",
+    "표시용 초와 틱을 구분한다. 지휘력은 12틱당 1을 더하며 승패와 무관하게 같은 결과를 두 번 지급하지 않는다."
+  ],
+  "outcomePriority": [
+    "baseDestroyed:lose",
+    "unlockedCutterDestroyed:win",
+    "timeout:lose"
+  ],
+  "firstReward": {
+    "heroId": "NF-022-01",
+    "training": 3
+  },
+  "repeatWinTraining": 1
+}

@@ -1,0 +1,242 @@
+import type { BattleData, MinionKind, SoldierKind } from '../data/battleData';
+
+export type Slot = 0 | 1 | 2;
+export type Facing = 1 | -1;
+export type EnemyKind = MinionKind | 'warden';
+/** 피해 원인 집계 키. 파수꾼은 평타와 강타를 나눈다. */
+export type DamageSource = EnemyKind | 'slam';
+
+export interface Commands {
+  move: -1 | 0 | 1;
+  swap: Slot | null;
+  summon: SoldierKind[];
+  skill: boolean;
+}
+export const IDLE: Commands = { move: 0, swap: null, summon: [], skill: false };
+
+/** 모든 *Tick / *Until 값은 전투 시작부터 센 절대 틱이다. tick < until 이면 효과가 살아 있다. */
+export interface Shield {
+  amount: number;
+  until: number;
+}
+export interface HeroState {
+  slot: Slot;
+  hp: number;
+  shield: Shield;
+  skillReadyTick: number;
+  attackReadyTick: number;
+  /** 쓰러져 있을 때만 값이 있다. */
+  respawnTick: number | null;
+}
+export interface Soldier {
+  id: number;
+  kind: SoldierKind;
+  x: number;
+  hp: number;
+  maxHp: number;
+  shield: Shield;
+  attackReadyTick: number;
+}
+export interface Enemy {
+  id: number;
+  kind: EnemyKind;
+  x: number;
+  hp: number;
+  maxHp: number;
+  def: number;
+  flying: boolean;
+  attackReadyTick: number;
+  /** 돌격 후 경직이 끝나는 틱 */
+  recoverUntil: number;
+  inkUntil: number;
+  slowUntil: number;
+  slowAmount: number;
+  /** 길을 막은 방패병 ID */
+  heldBy: number | null;
+}
+export interface BossState {
+  enemyId: number;
+  slamNextTick: number;
+  /** 예고 중이면 발동할 틱 */
+  slamLandTick: number | null;
+  gauge: number;
+  stunnedUntil: number | null;
+}
+export interface InkLane {
+  id: number;
+  from: number;
+  to: number;
+  until: number;
+  marked: number[];
+}
+export interface SpeedLane {
+  id: number;
+  from: number;
+  to: number;
+  until: number;
+  bonus: number;
+}
+export interface Shell {
+  id: number;
+  x: number;
+  landTick: number;
+  atk: number;
+}
+export interface Chain {
+  slots: Slot[];
+  startX: number;
+  lastTick: number;
+}
+export type Outcome = 'running' | 'won' | 'lost';
+export type LoseReason = 'baseDestroyed' | 'timeout';
+
+export interface BattleStats {
+  kills: number;
+  relays: number;
+  folds: number;
+  patches: number;
+  staggers: number;
+  taken: Partial<Record<DamageSource, number>>;
+}
+
+export type RejectReason = 'swapCooldown' | 'heroDown' | 'skillCooldown' | 'command' | 'summonCooldown' | 'soldierCap';
+
+export type BattleEvent =
+  | { type: 'swap'; slot: Slot; auto: boolean }
+  | { type: 'summon'; kind: SoldierKind; id: number }
+  | { type: 'reject'; action: 'swap' | 'skill' | 'summon'; reason: RejectReason }
+  | { type: 'skill'; slot: Slot; step: 1 | 2 | 3; fromX: number; toX: number; facing: Facing }
+  | { type: 'fold'; fromX: number; toX: number; enemyIds: number[] }
+  | { type: 'patch'; x: number; amount: number }
+  | { type: 'finisher'; slot: Slot; x: number }
+  | { type: 'mark'; enemyId: number }
+  | { type: 'attack'; by: 'hero' | 'soldier' | 'enemy'; id: number; kind: string; fromX: number; toX: number }
+  | { type: 'damage'; target: 'hero' | 'soldier' | 'enemy' | 'base' | 'cutter'; id: number; x: number; amount: number; absorbed: number; heavy: boolean }
+  | { type: 'death'; target: 'hero' | 'soldier' | 'enemy'; id: number; kind: string; x: number }
+  | { type: 'respawn'; slot: Slot }
+  | { type: 'wave'; units: { kind: MinionKind; count: number }[] }
+  | { type: 'beacon' }
+  | { type: 'center' }
+  | { type: 'bossSpawn' }
+  | { type: 'slamWarn' }
+  | { type: 'slam'; x: number }
+  | { type: 'stagger' }
+  | { type: 'staggerEnd' }
+  | { type: 'unlock' }
+  | { type: 'shellWarn'; id: number; x: number }
+  | { type: 'shellLand'; x: number }
+  | { type: 'end'; outcome: 'won' | 'lost' };
+
+export type TargetRef =
+  | { t: 'hero'; slot: Slot }
+  | { t: 'soldier'; id: number }
+  | { t: 'enemy'; id: number }
+  | { t: 'base' }
+  | { t: 'cutter' };
+export interface PendingDamage {
+  ref: TargetRef;
+  amount: number;
+  source: DamageSource | 'ally';
+  heavy: boolean;
+}
+
+export interface BattleState {
+  data: BattleData;
+  tick: number;
+  outcome: Outcome;
+  loseReason: LoseReason | null;
+  baseHp: number;
+  cutterHp: number;
+  cutterLocked: boolean;
+  command: number;
+  heroes: [HeroState, HeroState, HeroState];
+  /** 전장에 선 대원. 셋 다 쓰러지면 null. */
+  active: Slot | null;
+  heroX: number;
+  facing: Facing;
+  moving: boolean;
+  lastSwapTick: number;
+  chain: Chain | null;
+  soldiers: Soldier[];
+  enemies: Enemy[];
+  boss: BossState | null;
+  bossSpawned: boolean;
+  inkLanes: InkLane[];
+  speedLanes: SpeedLane[];
+  shells: Shell[];
+  summonReadyTick: Record<SoldierKind, number>;
+  soldierSpawnX: number;
+  nextWave: number;
+  beaconLit: boolean;
+  centerHeldTicks: number;
+  centerCaptured: boolean;
+  nextId: number;
+  pending: PendingDamage[];
+  events: BattleEvent[];
+  stats: BattleStats;
+}
+
+/** 부동소수점 거리 비교용 여유. 0.001mm 단위라 3.99m 와 4m 를 섞지 않는다. */
+export const EPS = 1e-6;
+
+export function createBattle(data: BattleData): BattleState {
+  const hero = (slot: Slot): HeroState => ({
+    slot,
+    hp: data.heroes[slot].hp,
+    shield: { amount: 0, until: 0 },
+    skillReadyTick: 0,
+    attackReadyTick: 0,
+    respawnTick: null,
+  });
+  return {
+    data,
+    tick: 0,
+    outcome: 'running',
+    loseReason: null,
+    baseHp: data.base.hp,
+    cutterHp: data.cutter.hp,
+    cutterLocked: true,
+    command: data.command.initial,
+    heroes: [hero(0), hero(1), hero(2)],
+    active: 0,
+    heroX: data.base.heroStartX,
+    facing: 1,
+    moving: false,
+    lastSwapTick: -data.relay.swapCooldownTicks,
+    chain: null,
+    soldiers: [],
+    enemies: [],
+    boss: null,
+    bossSpawned: false,
+    inkLanes: [],
+    speedLanes: [],
+    shells: [],
+    summonReadyTick: { shield: 0, ranged: 0, siege: 0 },
+    soldierSpawnX: data.base.spawnX,
+    nextWave: 0,
+    beaconLit: false,
+    centerHeldTicks: 0,
+    centerCaptured: false,
+    nextId: 1,
+    pending: [],
+    events: [],
+    stats: { kills: 0, relays: 0, folds: 0, patches: 0, staggers: 0, taken: {} },
+  };
+}
+
+export const isInked = (s: BattleState, e: Enemy): boolean => s.tick < e.inkUntil;
+export const isStaggered = (s: BattleState): boolean => s.boss?.stunnedUntil != null && s.tick < s.boss.stunnedUntil;
+export const shieldOf = (s: BattleState, u: { shield: Shield }): number => (s.tick < u.shield.until ? u.shield.amount : 0);
+
+export function bossEnemy(s: BattleState): Enemy | undefined {
+  const id = s.boss?.enemyId;
+  return id === undefined ? undefined : s.enemies.find((e) => e.id === id);
+}
+
+/** 전선: 살아 있는 아군 가운데 가장 앞선 위치. 아무도 없으면 병사 생성 위치. */
+export function frontX(s: BattleState): number {
+  let x = s.data.base.spawnX;
+  if (s.active !== null) x = Math.max(x, s.heroX);
+  for (const u of s.soldiers) x = Math.max(x, u.x);
+  return x;
+}

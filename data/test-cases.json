@@ -1,0 +1,199 @@
+[
+  {
+    "id": 1,
+    "case": "연계 유효",
+    "given": {
+      "lastTick": 25,
+      "nextTick": 205
+    },
+    "expect": "두 번째 칸까지 유지"
+  },
+  {
+    "id": 2,
+    "case": "연계 만료",
+    "given": {
+      "lastTick": 25,
+      "nextTick": 206
+    },
+    "expect": "새 첫 칸으로 시작"
+  },
+  {
+    "id": 3,
+    "case": "교대 거부",
+    "given": {
+      "elapsedTicks": 35
+    },
+    "expect": "교대와 동시 기술 모두 거부"
+  },
+  {
+    "id": 4,
+    "case": "교대 허용",
+    "given": {
+      "elapsedTicks": 36
+    },
+    "expect": "새 대원이 기술 사용"
+  },
+  {
+    "id": 5,
+    "case": "덧대기",
+    "given": {
+      "startX": 30,
+      "endX": 33.99
+    },
+    "expect": "반경 4m에 보호막 180, 길 접기 없음"
+  },
+  {
+    "id": 6,
+    "case": "길 접기",
+    "given": {
+      "startX": 30,
+      "endX": 34,
+      "enemyX": [
+        29,
+        30,
+        32,
+        34,
+        35
+      ]
+    },
+    "expect": "30,32,34의 일반 적만 34로 이동"
+  },
+  {
+    "id": 7,
+    "case": "역방향 접기",
+    "given": {
+      "startX": 36,
+      "endX": 30,
+      "enemyX": [
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36
+      ]
+    },
+    "expect": "30~34의 일반 적만 30으로 이동"
+  },
+  {
+    "id": 8,
+    "case": "먹표 연계",
+    "given": {
+      "atk": 125,
+      "def": 25,
+      "ink": true
+    },
+    "expect": 380
+  },
+  {
+    "id": 9,
+    "case": "일반 연계",
+    "given": {
+      "atk": 125,
+      "def": 25,
+      "ink": false
+    },
+    "expect": 320
+  },
+  {
+    "id": 10,
+    "case": "기술 순서",
+    "given": {
+      "order": [
+        0,
+        2,
+        1
+      ],
+      "x": 30,
+      "move": false
+    },
+    "expect": "덧대기 발동 뒤 35m로 이동"
+  },
+  {
+    "id": 11,
+    "case": "첫 소환",
+    "given": {
+      "command": 50,
+      "keys": [
+        "Q",
+        "W"
+      ],
+      "regenerateTicks": 108
+    },
+    "expect": "병사 2명과 지휘력 9"
+  },
+  {
+    "id": 12,
+    "case": "지휘력 부족",
+    "given": {
+      "command": 19,
+      "key": "Q"
+    },
+    "expect": "비용, 대기시간, 병력 변화 없음"
+  },
+  {
+    "id": 13,
+    "case": "동시 등장",
+    "given": {
+      "elapsedSeconds": 120,
+      "frontX": 75
+    },
+    "expect": "파수꾼 수 1"
+  },
+  {
+    "id": 14,
+    "case": "동시 파괴",
+    "given": {
+      "base": 0,
+      "unlockedCutter": 0
+    },
+    "expect": "패배"
+  },
+  {
+    "id": 15,
+    "case": "포커스 상실",
+    "given": {
+      "keys": [
+        "ArrowRight",
+        "blur",
+        "focus"
+      ]
+    },
+    "expect": "정지 유지, 재개 후 자동 이동 없음"
+  },
+  {
+    "id": 16,
+    "case": "재시작",
+    "given": {
+      "from": "result"
+    },
+    "expect": "세 대원 체력 최대, 지휘력 50, 병사 0, 대기 0, 위치 6m"
+  },
+  {
+    "id": 17,
+    "case": "보스 무력화",
+    "given": {
+      "start": 50,
+      "marked": true,
+      "pressDuringWindUp": true
+    },
+    "expect": "즉시 강타 취소, 240틱 무력화 후 수치 0"
+  },
+  {
+    "id": 18,
+    "case": "동시 터치",
+    "given": {
+      "pointers": [
+        1,
+        2
+      ],
+      "actions": [
+        "moveRight",
+        "skill",
+        "pointerCancel:1"
+      ]
+    },
+    "expect": "스킬 1회, 1번 터치 해제 후 이동 정지"
+  }
+]
