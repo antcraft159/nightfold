@@ -22,7 +22,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--brass); out
 .sheet button:focus-visible, .home button:focus-visible { outline: none; box-shadow: inset 0 0 0 4px var(--deep); }
 
 /* 처음 화면 */
-.home { max-width: 1120px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 48px max(20px, env(safe-area-inset-left)); display: grid; gap: 28px; line-height: 1.5; }
+.home { max-width: 1120px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 48px max(20px, env(safe-area-inset-left)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; line-height: 1.5; }
 .home h2 { font-size: 1.25rem; }
 .home h3 { margin: 0; font-size: 1.25rem; }
 .home h3 small { margin-left: 8px; font-size: 0.85rem; font-weight: 600; opacity: 0.8; }
@@ -45,6 +45,9 @@ h1 { font-size: clamp(1.8rem, 5vw, 2.7rem); line-height: 1.15; letter-spacing: -
 .rotate-note { display: none; color: var(--teal); }
 @media (orientation: portrait) and (max-width: 900px) { .rotate-note { display: block; } }
 .map { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+
+.home .presets button:focus-visible { box-shadow: inset 0 0 0 4px var(--brass); }
+.home .presets button[aria-pressed='true']:focus-visible { box-shadow: inset 0 0 0 4px var(--deep); }
 .home .alley { display: grid; gap: 2px; text-align: left; padding: 12px 14px; min-height: 84px; background: var(--soft); color: var(--paper); font-weight: 600; align-content: center; }
 .home .alley b { color: var(--brass); }
 .home .alley small { font-weight: 500; }
@@ -53,11 +56,12 @@ h1 { font-size: clamp(1.8rem, 5vw, 2.7rem); line-height: 1.15; letter-spacing: -
 .home .alley[aria-pressed='true'] { background: var(--paper); color: var(--ink); }
 .home .alley[aria-pressed='true'] b { color: var(--copper); }
 .home .alley.locked { background: #1a333c; }
+.home .alley:not(.done, [aria-pressed='true']) b { color: #f0bd5c; }
 .party { display: grid; gap: 14px; }
 .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .card { position: relative; background: var(--paper); color: var(--ink); padding: 16px 18px 18px; display: grid; gap: 8px; align-content: start; clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 0 100%); }
 .card canvas { width: 112px; height: 112px; }
-.card .order { position: absolute; left: 140px; top: 18px; font-size: 2.2rem; font-weight: 800; color: var(--old); }
+.card .order { position: absolute; left: 140px; top: 18px; font-size: 2.2rem; font-weight: 800; color: #8a7446; }
 .card .quote, .row-card .fin { color: var(--copper); }
 .card .fin { border-top: 2px dashed var(--old); padding-top: 8px; }
 .card button { justify-self: start; align-self: end; margin-top: 4px; }
@@ -72,14 +76,15 @@ th, td { text-align: left; padding: 7px 10px 7px 0; border-bottom: 1px solid var
 th { color: var(--brass); white-space: nowrap; }
 .crewlist, .training, .saves { display: grid; gap: 14px; }
 .finder { display: grid; gap: 14px; }
-.bar { display: flex; gap: 8px; }
-.bar input { flex: 1; min-width: 0; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; }
+.bar input { flex: 1 1 160px; min-width: 0; }
 .bar input, .bar select { min-height: 48px; font: inherit; font-size: 16px; padding: 8px 12px; border: 2px solid var(--old); background: #fffaf0; color: var(--ink); color-scheme: light; border-radius: 0; }
 .crewlist .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; }
 .row-card { display: grid; grid-template-columns: 84px 1fr; gap: 14px; background: var(--paper); color: var(--ink); padding: 14px; font-size: 0.95rem; }
 .row-card canvas { width: 84px; height: 84px; }
 .row-card > div { display: grid; gap: 4px; align-content: start; }
 .row-card.locked { background: #b9b19f; }
+.row-card.locked .fin { color: #5c2c14; }
 .row-card.locked canvas { filter: brightness(0.25); opacity: 0.6; }
 .rows { display: grid; gap: 8px; }
 .train-row { display: grid; grid-template-columns: 4.5em auto 1fr auto; gap: 8px 18px; align-items: center; background: var(--soft); padding: 10px 16px; }
@@ -90,6 +95,7 @@ th { color: var(--brass); white-space: nowrap; }
   .brief, .cards { grid-template-columns: 1fr; }
   .train-row { grid-template-columns: 4em 1fr auto; }
   .train-row > :nth-child(3) { display: none; }
+  .train-row .small { justify-self: end; }
   .home .alley { padding: 10px; font-size: 0.92rem; }
 }
 
@@ -158,7 +164,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .skill { background: var(--brass); color: var(--deep); font-size: max(11px, calc(var(--u) * 19)); }
 .skill.off { color: var(--paper); background: #6d5320; }
 .skill.third { box-shadow: inset 0 0 0 4px var(--paper); }
-.troop { background: #3a7d75; white-space: nowrap; }
+.troop { background: #2f6e66; white-space: nowrap; }
 .troop.off { background: var(--soft); }
 .compact .troop { letter-spacing: -0.04em; }
 small { font-size: 0.88em; font-variant-numeric: tabular-nums; }
@@ -203,4 +209,27 @@ small { font-size: 0.88em; font-variant-numeric: tabular-nums; }
   .stats { grid-template-columns: repeat(4, auto); }
   .stats div { display: grid; gap: 0; }
 }
+@media (max-width: 359px) {
+  .train-row { grid-template-columns: 4em 1fr; }
+  .train-row .small { grid-column: 1 / -1; justify-self: stretch; }
+  .row-card { grid-template-columns: 56px minmax(0, 1fr); }
+  .row-card canvas { width: 56px; height: 56px; }
+}
+
+/* 480px 안팎의 아주 작은 가로 화면: 조작 버튼을 두 줄로 */
+.mini { grid-template-rows: 44px minmax(0, 1fr) 100px; }
+.mini .field canvas { position: absolute; bottom: 0; height: auto !important; }
+.mini .top { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.3fr) auto; gap: 4px; padding: 0 2px; }
+.mini .gauge { font-size: 9px; padding: 0 3px; letter-spacing: -0.06em; }
+.mini .goal { display: none; }
+.mini .chips { padding-top: 0; gap: 2px; align-self: center; }
+.mini .chip { height: 44px; min-height: 0; }
+.mini .bottom { grid-template-columns: minmax(0, 2fr) minmax(0, 4.1fr); grid-template-rows: 48px 48px; gap: 2px; padding: 1px 0; }
+.mini .bottom > * { padding: 0; }
+.mini .crew { grid-column: 1 / -1; grid-row: 1; display: block; }
+.mini .slots { height: 48px; gap: 2px; }
+.mini .pad { gap: 2px; }
+.mini .acts { padding: 0; grid-template-columns: 1.1fr 1fr 1fr 1fr; }
+.mini .act { font-size: 10px; }
+.mini .relay { position: absolute; left: 0; right: 0; bottom: 100px; height: 18px; z-index: 1; }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }

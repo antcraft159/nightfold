@@ -160,6 +160,7 @@ export class BattleScene extends Phaser.Scene {
     this.scale.on(Phaser.Scale.Events.RESIZE, this.fit, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.scale.off(Phaser.Scale.Events.RESIZE, this.fit, this));
     this.lastNow = performance.now();
+    this.draw(this.link.session.state, 0); // 시작하자마자 멈춰도 빈 거리로 보이지 않게 한다.
   }
 
   private fit(): void {

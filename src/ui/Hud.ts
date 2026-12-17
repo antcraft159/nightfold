@@ -142,7 +142,6 @@ export class Hud {
 
   setMuted(m: boolean): void {
     this.muteBtn.textContent = m ? '소리 꺼짐' : '소리 켜짐';
-    this.muteBtn.setAttribute('aria-pressed', String(m));
     this.muteBtn.setAttribute('aria-label', m ? '소리 켜기' : '소리 끄기');
   }
   /** rank 가 낮은 안내는 지금 떠 있는 중요한 안내를 덮지 않는다. */

@@ -1,6 +1,6 @@
 import { Sound } from '../audio/Sound';
 import { explainDefeat } from '../core/advice';
-import { applyResult, type Gain } from '../core/progress';
+import { applyResult, type Gain, isStageOpen } from '../core/progress';
 import { BattleSession } from '../core/session';
 import type { BattleEvent } from '../core/state';
 import { heroInfo } from '../data/heroes';
@@ -34,7 +34,6 @@ export class App {
   private readonly sound = new Sound(this.settings.muted);
   private readonly portrait = matchMedia('(orientation: portrait) and (max-width: 900px)');
   private battle: Running | null = null;
-  private starting = false;
 
   readonly keeper = new ProgressKeeper();
   private readonly home: Home;
@@ -60,8 +59,7 @@ export class App {
     return new BattleSession(buildBattle(stageId, party, training));
   }
   private async startBattle(stageId: string): Promise<void> {
-    if (this.starting || this.battle) return;
-    this.starting = true;
+    if (this.battle || !isStageOpen(this.keeper.progress, stageId)) return;
     this.sound.unlock();
 
     const root = el('div', 'battle');
@@ -91,24 +89,25 @@ export class App {
     };
     this.battle = run;
     this.layout();
-    this.openOverlay([el('h2', '', '골목을 펴는 중')]);
+    run.resize.observe(root);
+    this.openOverlay([el('h2', '', '골목을 펴는 중'), button('처음으로', '', () => this.leaveBattle())]);
     try {
       const { mountBattle } = await import('../scenes/BattleScene');
       if (this.battle !== run) return;
       this.hookInput(run);
       run.view = mountBattle(field, stage.clientWidth, this.sceneLink(run));
-      run.resize.observe(root);
       this.begin(run);
     } catch (err) {
+      if (this.battle !== run) return;
       console.error(err);
       this.openOverlay([
         el('h2', '', '전장을 불러오지 못했습니다'),
         el('p', '', '연결과 브라우저의 그래픽 가속 설정을 확인한 뒤 다시 시도하세요.'),
         button('다시 시도', 'primary', () => { this.leaveBattle(); void this.startBattle(stageId); }),
+        // 배포가 바뀌어 예전 파일이 없어졌을 수 있다. 저장되지 않은 임시 진행이면 권하지 않는다.
+        ...(this.keeper.temporary ? [] : [button('새로고침', '', () => location.reload())]),
         button('처음으로', '', () => this.leaveBattle()),
       ]);
-    } finally {
-      this.starting = false;
     }
   }
   private sceneLink(run: Running): SceneLink {
@@ -121,11 +120,16 @@ export class App {
     };
   }
   private begin(run: Running): void {
-    run.session.onPauseChange = (paused) => (paused ? this.showPause() : this.closeOverlay());
+    run.session.canResume = () => !this.portrait.matches;
+    run.session.onPauseChange = (paused) => {
+      if (paused) return this.showPause();
+      this.sound.unlock();
+      this.closeOverlay();
+    };
     this.closeOverlay();
     const touch = matchMedia('(pointer: coarse)').matches;
     run.hud.say(touch ? '방패병과 사수를 눌러 전열을 만드세요' : 'Q 방패병, W 사수를 불러 전열을 만드세요', 6);
-    if (this.portrait.matches || document.hidden || !document.hasFocus()) run.session.pause();
+    if (this.portrait.matches || document.hidden || !document.hasFocus() || document.querySelector('dialog[open]')) run.session.pause();
   }
   private restart(): void {
     const run = this.battle;
@@ -173,11 +177,15 @@ export class App {
     const h = run.root.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom);
     const width = Math.floor(Math.min(w, (h * 16) / 9));
     if (width <= 0) return;
-    run.stage.style.width = `${width}px`;
-    run.stage.style.height = `${Math.floor((width * 9) / 16)}px`;
+    // 아주 작은 화면은 버튼을 두 줄로 놓을 높이를 더 쓴다.
+    const mini = width < 540 || w < 540;
+    const full = mini ? Math.floor(w) : width;
+    run.stage.style.width = `${full}px`;
+    run.stage.style.height = `${Math.floor(mini ? Math.min(h, (full * 9) / 16 + 60) : (width * 9) / 16)}px`;
+    run.stage.classList.toggle('mini', mini);
     run.stage.style.setProperty('--u', `${width / 1280}px`);
     run.stage.classList.toggle('compact', width < 900);
-    run.view?.resize(width);
+    run.view?.resize(full);
   }
 
   // ── 입력 연결. 전투를 떠나면 AbortController 로 한꺼번에 해제한다.
@@ -192,8 +200,13 @@ export class App {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (router().keyDown(e.code, e.repeat)) e.preventDefault();
     }, opt);
-    window.addEventListener('keyup', (e) => router().keyUp(e.code), opt);
+    window.addEventListener('keyup', (e) => {
+      // 맥은 Cmd 를 누른 동안 뗀 키를 알려 주지 않는다.
+      if (e.key === 'Meta') router().releaseAll();
+      else router().keyUp(e.code);
+    }, opt);
 
+    const downs = new Map<number, Element>();
     run.stage.addEventListener('pointerdown', (e) => {
       const t = e.target as Element;
       const act = t.closest<HTMLElement>('[data-act]')?.dataset.act as Action | undefined;
@@ -201,14 +214,24 @@ export class App {
       if (act && (e.pointerType !== 'mouse' || e.button === 0)) {
         e.preventDefault();
         run.session.input.pointerDown(e.pointerId, act);
-        t.closest('[data-act]')!.classList.add('down');
+        const b = t.closest('[data-act]')!;
+        b.classList.add('down');
+        downs.set(e.pointerId, b);
       }
       if (!t.closest('.chips')) run.stage.focus({ preventScroll: true });
     }, opt);
     const end = (e: PointerEvent) => {
       router().pointerEnd(e.pointerId);
-      for (const b of run.stage.querySelectorAll('.down')) b.classList.remove('down');
+      downs.get(e.pointerId)?.classList.remove('down');
+      downs.delete(e.pointerId);
     };
+    // 화면 낭독기와 보조 기기는 포인터 없이 click 만 보낸다.
+    run.stage.addEventListener('click', (e) => {
+      const act = (e.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act as Action | undefined;
+      if (!act || e.detail !== 0 || !run.overlay.hidden) return;
+      router().pointerDown(-1, act);
+      window.setTimeout(() => router().pointerEnd(-1), 300);
+    }, opt);
     window.addEventListener('pointerup', end, opt);
     window.addEventListener('pointercancel', end, opt);
     // 누른 버튼이 포커스를 가져가거나 여백 클릭으로 전장 포커스가 풀리지 않게 한다.
@@ -218,6 +241,7 @@ export class App {
     run.root.addEventListener('contextmenu', (e) => e.preventDefault(), opt);
 
     const halt = () => {
+      if (!run.view) return;
       router().releaseAll();
       run.session.pause();
     };
@@ -230,6 +254,7 @@ export class App {
       });
     }, opt);
     this.portrait.addEventListener('change', () => {
+      if (!run.view) return;
       if (this.portrait.matches) halt();
       if (run.session.paused) this.showPause();
     }, opt);
@@ -248,7 +273,8 @@ export class App {
   }
 
   // ── 겹쳐 뜨는 화면
-  private openOverlay(children: HTMLElement[]): void {
+  /** titleFirst: 기술 키를 연타하던 손이 결과를 넘기지 않도록 버튼 대신 제목에 포커스를 둔다. */
+  private openOverlay(children: HTMLElement[], titleFirst = false): void {
     const run = this.battle;
     if (!run) return;
     const box = el('div', 'sheet');
@@ -263,7 +289,9 @@ export class App {
     run.overlay.replaceChildren(box);
     run.overlay.hidden = false;
     run.hud.top.inert = run.hud.bottom.inert = true;
-    (box.querySelector<HTMLElement>('button') ?? run.stage).focus({ preventScroll: true });
+    const first = titleFirst ? title : box.querySelector<HTMLElement>('button');
+    if (first === title && title) title.tabIndex = -1;
+    (first ?? run.stage).focus({ preventScroll: true });
   }
   private closeOverlay(): void {
     const run = this.battle;
@@ -367,6 +395,6 @@ export class App {
       })] : []),
       button('다시 시작', next ? '' : 'primary', () => this.restart()),
       button('처음으로', '', () => this.leaveBattle()),
-    ]);
+    ], true);
   }
 }

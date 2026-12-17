@@ -8,6 +8,12 @@ let n = 0;
 const win = (p: Progress, stageId: string, baseFraction = 1, resultId = `r${n++}`) => applyResult(p, { resultId, stageId, won: true, baseFraction });
 
 describe('보상과 성장', () => {
+  it('다음 저장에서 깨질 만큼 큰 값은 처음부터 거절한다', () => {
+    for (const key of ['points', 'revision'] as const) {
+      expect(() => parseProgress({ ...newProgress(), [key]: Number.MAX_SAFE_INTEGER })).toThrow();
+      expect(parseProgress({ ...newProgress(), [key]: 1000 })[key]).toBe(1000);
+    }
+  });
   it('첫 승리는 대원과 3점, 같은 결과를 다시 넣어도 한 번만 준다', () => {
     const a = win(newProgress(), '1-1', 1, 'same');
     expect(a.gain).toMatchObject({ points: 3, heroId: 'NF-022-01', openedStage: '1-2' });

@@ -11,6 +11,8 @@
     "test": "vitest run",
     "test:browser": "node tests/browser/run.mjs",
     "test:campaign": "node tests/browser/campaign.mjs",
+    "test:regress": "node tests/browser/regress.mjs",
+    "test:release": "npm run build && node tests/browser/release.mjs",
     "test:perf": "node tests/browser/perf.mjs",
     "typecheck": "tsc --noEmit",
     "deploy": "sh scripts/deploy.sh"

@@ -59,6 +59,7 @@ export class Home {
   }
   render(): void {
     this.release();
+    if (!isStageOpen(this.keeper.progress, this.stageId)) this.stageId = this.nextStage();
     const focused = (document.activeElement as HTMLElement | null)?.dataset?.key;
     const page = el('main', 'home');
     const head = el('header', 'masthead');
@@ -82,7 +83,10 @@ export class Home {
     }
     page.append(...{ go: () => this.goTab(), crew: () => this.crewTab(), train: () => this.trainTab(), save: () => this.saveTab() }[this.tab]());
     this.host.replaceChildren(page);
-    if (focused) this.host.querySelector<HTMLElement>(`[data-key="${focused}"]`)?.focus({ preventScroll: true });
+    if (!focused || document.querySelector('dialog[open]')) return;
+    const again = this.host.querySelector<HTMLButtonElement>(`[data-key="${focused}"]`);
+    // 쓰던 버튼이 사라졌거나 잠겼으면 지금 탭으로 옮겨 포커스를 잃지 않는다.
+    (again && !again.disabled ? again : this.host.querySelector<HTMLElement>('.tab[aria-current]'))?.focus({ preventScroll: true });
   }
 
   // ── 출전
@@ -292,6 +296,7 @@ export class Home {
     const exp = button('내보내기', 'small', () => this.keeper.download());
     const imp = button('가져오기', 'small', () => file.click());
     const reset = button('처음부터 다시', 'small', () => void this.keeper.reset());
+    [exp, imp, reset].forEach((b, i) => (b.dataset.key = `save-${i}`));
     acts.append(exp, imp, reset, file);
     s.append(
       el('h2', '', '진행 기록'),

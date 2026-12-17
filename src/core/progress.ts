@@ -108,7 +108,7 @@ export function parseProgress(raw: unknown): Progress {
   if (typeof v.schemaVersion !== 'number') return bad('버전이 없습니다.');
   if (v.schemaVersion > SCHEMA_VERSION) return bad('더 새로운 버전의 게임에서 만든 기록입니다.');
   if (v.schemaVersion !== SCHEMA_VERSION) return bad('지원하지 않는 버전입니다.');
-  const count = (x: unknown, name: string): number => (typeof x === 'number' && Number.isSafeInteger(x) && x >= 0 ? x : bad(`${name} 값이 잘못됐습니다.`));
+  const count = (x: unknown, name: string): number => (typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= 1e9 ? x : bad(`${name} 값이 잘못됐습니다.`));
   const ids = (x: unknown, name: string, ok: (id: string) => boolean): string[] => {
     if (!Array.isArray(x) || !x.every((i): i is string => typeof i === 'string' && ok(i))) return bad(`${name}에 없는 항목이 있습니다.`);
     return new Set(x).size === x.length ? [...x] : bad(`${name}에 중복이 있습니다.`);

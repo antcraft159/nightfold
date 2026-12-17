@@ -14,6 +14,10 @@ export class ProgressKeeper {
   onChange: () => void = () => {};
   private readonly store = new SaveStore();
   private queue: Promise<void> = Promise.resolve();
+  /** 아직 디스크에 들어가지 못한 변경. 다른 탭의 기록과 합칠 때 다시 적용한다. */
+  private unsaved: Update[] = [];
+  /** 깨진 기록을 그대로 둔 채 둘러보는 중. 아무것도 저장하지 않는다. */
+  private looking = false;
 
   async load(): Promise<void> {
     const r = await this.store.load();
@@ -21,6 +25,7 @@ export class ProgressKeeper {
     else if (r.status === 'unavailable') this.temporary = true;
     else {
       const backup = r.backup;
+      this.looking = true; // 고르기 전에는 어떤 변경도 디스크를 건드리지 않는다.
       const pick = await ask(
         '저장한 기록을 읽지 못했습니다',
         [r.reason, backup ? `바로 전에 저장한 기록이 남아 있습니다. ${summary(backup)}` : '되살릴 수 있는 이전 기록이 없습니다.'],
@@ -41,33 +46,47 @@ export class ProgressKeeper {
     const next = update(this.progress);
     if (next === this.progress) return this.queue;
     this.progress = next;
+    this.unsaved.push(update);
     this.onChange();
-    this.queue = this.queue.then(() => this.save(update));
+    this.queue = this.queue.then(() => this.save());
     return this.queue;
   }
-  private async save(update: Update, force = false): Promise<void> {
+  private async save(force = false): Promise<void> {
+    if (this.looking || (!force && this.unsaved.length === 0)) return;
+    const count = this.unsaved.length;
     const r = await this.store.save(this.progress, force);
     if (r.status === 'saved') {
+      this.unsaved.splice(0, count);
       this.progress = { ...this.progress, revision: r.progress.revision };
       this.temporary = false;
     } else if (r.status === 'failed') this.temporary = true;
     else {
-      const other = await ask(
+      const merge = await ask(
         '다른 탭에서 먼저 저장했습니다',
         [`다른 탭의 기록: ${summary(r.other)}`, `이 탭의 기록: ${summary(this.progress)}`],
-        [{ text: '다른 탭의 기록에 이번 변경을 더하기', value: true, primary: true }, { text: '이 탭의 기록으로 덮어쓰기', value: false }],
+        [{ text: '다른 탭의 기록에 이 탭의 변경을 더하기', value: true, primary: true }, { text: '이 탭의 기록으로 덮어쓰기', value: false }],
         true,
       );
-      if (other) this.progress = update(r.other);
-      return this.save(update, !other);
+      // 아직 저장하지 못한 변경을 하나도 빠뜨리지 않고 다시 얹는다.
+      if (merge) this.progress = this.unsaved.reduce((p, f) => f(p), r.other);
+      return this.save(!merge);
     }
     this.onChange();
   }
   /** 기록 전체를 바꾼다. 바꾸기 직전의 정상 기록은 한 번 되돌릴 수 있게 남는다. */
   async replace(p: Progress): Promise<void> {
     await this.queue;
+    this.looking = false;
+    this.unsaved = [];
     this.progress = p;
-    await this.save((v) => v, true);
+    this.queue = this.save(true);
+    await this.queue;
+  }
+  /** 기록을 통째로 바꾸기 전에, 다른 탭이 그사이 저장한 것이 있으면 알려 준다. */
+  private async newerNote(): Promise<string[]> {
+    await this.queue;
+    const r = await this.store.load();
+    return r.status === 'ok' && r.progress.revision !== this.progress.revision ? [`다른 탭에서 저장한 더 새로운 기록도 함께 바뀝니다. ${summary(r.progress)}`] : [];
   }
 
   download(): void {
@@ -87,11 +106,11 @@ export class ProgressKeeper {
       await ask('가져오지 못했습니다', [e instanceof SyntaxError ? 'JSON 파일이 아닙니다.' : e instanceof Error ? e.message : String(e), '지금 기록은 그대로입니다.'], [{ text: '확인', value: null, primary: true }], null);
       return;
     }
-    const ok = await ask('이 기록으로 바꿀까요?', [`가져올 기록: ${summary(next)}`, `지금 기록: ${summary(this.progress)}`], [{ text: '바꾸기', value: true, primary: true }, { text: '그만두기', value: false }], false);
+    const ok = await ask('이 기록으로 바꿀까요?', [`가져올 기록: ${summary(next)}`, `지금 기록: ${summary(this.progress)}`, ...(await this.newerNote())], [{ text: '바꾸기', value: true, primary: true }, { text: '그만두기', value: false }], false);
     if (ok) await this.replace(next);
   }
   async reset(): Promise<void> {
-    const ok = await ask('처음부터 다시 시작할까요?', [`지금 기록이 지워집니다. ${summary(this.progress)}`, '나중에 되돌리고 싶다면 먼저 내보내기로 파일을 받아 두세요.'], [{ text: '지우고 새로 시작', value: true }, { text: '그만두기', value: false, primary: true }], false);
+    const ok = await ask('처음부터 다시 시작할까요?', [`지금 기록이 지워집니다. ${summary(this.progress)}`, '나중에 되돌리고 싶다면 먼저 내보내기로 파일을 받아 두세요.', ...(await this.newerNote())], [{ text: '지우고 새로 시작', value: true }, { text: '그만두기', value: false, primary: true }], false);
     if (ok) await this.replace(newProgress());
   }
 }

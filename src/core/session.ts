@@ -14,6 +14,8 @@ export class BattleSession {
   private acc = 0;
   private _paused = false;
   onPauseChange: (paused: boolean) => void = () => {};
+  /** 세로 화면처럼 이어 할 수 없는 동안 false */
+  canResume: () => boolean = () => true;
 
   constructor(data: BattleData) {
     this.state = createBattle(data);
@@ -32,7 +34,7 @@ export class BattleSession {
     this.onPauseChange(true);
   }
   resume(): void {
-    if (!this._paused) return;
+    if (!this._paused || !this.canResume()) return;
     this._paused = false;
     this.acc = 0;
     this.input.setEnabled(true);
