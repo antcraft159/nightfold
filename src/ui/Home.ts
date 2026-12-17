@@ -1,8 +1,8 @@
-import { heroPortrait } from '../art/paper';
 import { assignParty, isRecruitOpen, isStageOpen, train } from '../core/progress';
 import { type HeroInfo, HEROES, heroInfo, type Role, ROLES } from '../data/heroes';
 import { bossDef, type Party, stageDef, STAGES, TRAINING_COST, TRAINING_MAX } from '../data/stages';
 import { el } from './Hud';
+import { Portraits } from './portraits';
 import type { ProgressKeeper } from './ProgressKeeper';
 
 type Tab = 'go' | 'crew' | 'train' | 'save';
@@ -37,6 +37,7 @@ export class Home {
   private tab: Tab = 'go';
   stageId: string;
   private query = '';
+  readonly portraits = new Portraits();
   private role = '';
 
   constructor(
@@ -52,7 +53,12 @@ export class Home {
     return STAGES.find((s) => isStageOpen(p, s.id) && !p.cleared.includes(s.id))?.id ?? STAGES.at(-1)!.id;
   }
 
+  /** 전투로 떠날 때 초상 메모리를 돌려준다. */
+  release(): void {
+    this.portraits.release();
+  }
   render(): void {
+    this.release();
     const focused = (document.activeElement as HTMLElement | null)?.dataset?.key;
     const page = el('main', 'home');
     const head = el('header', 'masthead');
@@ -139,7 +145,7 @@ export class Home {
     const change = button('대원 바꾸기', 'small', () => void this.pick(slot));
     change.dataset.key = `slot-${slot}`;
     change.setAttribute('aria-label', `${slot + 1}번 ${h.def.name} 바꾸기`);
-    card.append(heroPortrait(id, 112), el('span', 'order', String(slot + 1)), name, el('p', 'quote', `“${h.line}”`), el('p', '', `${h.def.skill.name}: ${h.skill}`), el('p', 'fin', `세 번째로 쓰면: ${h.third}`), change);
+    card.append(this.portraits.make(id, 112), el('span', 'order', String(slot + 1)), name, el('p', 'quote', `“${h.line}”`), el('p', '', `${h.def.skill.name}: ${h.skill}`), el('p', 'fin', `세 번째로 쓰면: ${h.third}`), change);
     return card;
   }
   private async pick(slot: 0 | 1 | 2): Promise<void> {
@@ -159,7 +165,7 @@ export class Home {
           });
           const text = el('span');
           text.append(el('b', '', h.def.name), el('small', '', `${h.def.role}${at >= 0 ? `, 지금 ${at + 1}번` : ''}`), el('span', '', h.skill));
-          b.append(heroPortrait(h.def.id, 56), text);
+          b.append(this.portraits.make(h.def.id, 56), text);
           return b;
         },
       );
@@ -238,7 +244,7 @@ export class Home {
         text.append(name);
         if (!own) text.append(el('p', 'fin', `얻는 법: ${howToGet(h.def.id)}`));
         text.append(el('p', '', `${h.def.skill.name} (${h.def.skill.cooldownTicks / 60}초): ${h.skill}`), el('p', '', `세 번째: ${h.third}`));
-        card.append(heroPortrait(h.def.id, 84), text);
+        card.append(this.portraits.make(h.def.id, 84), text);
         return card;
       }),
     );

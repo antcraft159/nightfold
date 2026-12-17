@@ -105,8 +105,10 @@ export class Sound {
       case 'lose': [330, 277, 220].forEach((f, i) => this.tone(f, f * 0.97, 0.5, 0.24, 'triangle', i * 0.2)); break;
     }
   }
+  /** 전투를 떠나면 소리 장치를 놓아준다. 다음 unlock 때 다시 만든다. */
   dispose(): void {
     void this.ctx?.close().catch(() => {});
-    this.ctx = null;
+    this.ctx = this.out = this.noise = null;
+    this.last.clear();
   }
 }

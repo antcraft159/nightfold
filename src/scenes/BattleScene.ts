@@ -23,10 +23,8 @@ const COL = {
   ink: hex(C.ink), deep: hex(C.inkDeep), paper: hex(C.paper), brass: hex(C.brass), teal: hex(C.teal),
   danger: hex(C.danger), cold: hex(C.cold), copper: hex(C.copper),
 };
-const COMMON_PARTS: readonly PartName[] = [
-  'shield', 'ranged', 'siege', 'scout', 'block', 'gun', 'rush', 'flyer', 'warden', 'wardenBlade', 'wall', 'seed', 'pinwheel',
-  'bureau', 'beacon', 'flag', 'cutter', 'lock',
-];
+/** 쓰이지 않은 그림을 이만큼(초) 지나면 내린다. 다시 필요하면 그때 새로 그린다. */
+const IDLE_SEC = 15;
 const laneY = (id: number) => FOOT_Y + [0, -11, 9, -5, 14, 4][id % 6]!;
 
 /** 한 점에 모인 유닛도 세어 볼 수 있게 그림만 조금 벌린다. 판정 위치는 그대로다. */
@@ -36,6 +34,8 @@ export interface SceneLink {
   session: BattleSession;
   sound: Sound;
   shake: () => boolean;
+  /** 사용자가 고른 '가벼운 화면' */
+  light: () => boolean;
   onFrame: (events: BattleEvent[]) => void;
 }
 
@@ -95,7 +95,10 @@ export class BattleScene extends Phaser.Scene {
   private clock = 0;
   private tickSoundAt = 0;
   private slowFrames = 0;
-  private lowQuality = false;
+  /** 느린 기기에서 저절로 오르는 단계. 1: 장식 줄임, 2: 해상도도 줄임 */
+  private strain: 0 | 1 | 2 = 0;
+  private idle = new Map<PartName, number>();
+  private sweepAt = 0;
   private shakeLeft = 0;
 
   constructor() {
@@ -114,7 +117,8 @@ export class BattleScene extends Phaser.Scene {
     this.bolts = [];
     this.rings = [];
     this.folds = [];
-    this.clock = this.heroAct = this.heroFlash = this.cutterFlash = this.shakeLeft = this.tickSoundAt = 0;
+    this.clock = this.heroAct = this.heroFlash = this.cutterFlash = this.shakeLeft = this.tickSoundAt = this.sweepAt = this.slowFrames = 0;
+    this.idle.clear();
     this.makeTextures();
 
     this.add.image(0, 0, 'sky').setOrigin(0).setScrollFactor(0).setDepth(0);
@@ -162,14 +166,9 @@ export class BattleScene extends Phaser.Scene {
     this.cameras.main.setZoom(this.scale.width / FIELD_W);
   }
   private makeTextures(): void {
-    // 이번 편성과 골목에 쓰는 것만 만든다. 전투를 떠나면 게임과 함께 모두 해제된다.
-    const d = this.link.session.state.data;
-    const bossId = bossHeroId(d.boss.kind);
-    const rigs = [...d.heroes.map((h) => h.id), ...(bossId ? [bossId] : [])].map(rigOf);
-    const names = new Set<PartName>(COMMON_PARTS);
-    for (const r of rigs) for (const p of [r.body, ...r.extras.map((e) => e.part)]) names.add(p);
-    for (const name of names) if (!this.textures.exists(name)) this.textures.addCanvas(name, renderPart(name, TEX));
+    // 배경만 미리 만든다. 나머지는 partImage 가 처음 쓰일 때 만들고, 전투를 떠나면 게임과 함께 모두 해제된다.
     if (this.textures.exists('sky')) return;
+    const d = this.link.session.state.data;
     const t = THEMES[d.stageId] ?? THEMES['1-1']!;
     this.textures.addCanvas('sky', renderSky(FIELD_W, FIELD_H, t));
     this.textures.addCanvas('far', renderHouses(1280, 330, 11, false, t));
@@ -201,7 +200,34 @@ export class BattleScene extends Phaser.Scene {
   }
   private partImage(name: PartName, x: number, y: number, flip = false): Phaser.GameObjects.Image {
     const p: Part = PARTS[name];
+    if (!this.textures.exists(name)) this.textures.addCanvas(name, renderPart(name, TEX));
+    this.idle.delete(name);
     return this.add.image(x, y, name).setOrigin(p.ox / p.w, p.oy / p.h).setScale(flip ? -1 / TEX : 1 / TEX, 1 / TEX);
+  }
+  /** 화면에 남은 그림이 하나도 쓰지 않는 텍스처를 내린다. 쓰러진 보스와 지나간 적의 그림이 대상이다. */
+  private sweepTextures(): void {
+    if (this.clock < this.sweepAt) return;
+    this.sweepAt = this.clock + 3;
+    const used = new Set<string>();
+    const walk = (list: Phaser.GameObjects.GameObject[]) => {
+      for (const o of list) {
+        if (o instanceof Phaser.GameObjects.Image) used.add(o.texture.key);
+        else if (o instanceof Phaser.GameObjects.Container) walk(o.list);
+      }
+    };
+    walk(this.children.list);
+    for (const name of Object.keys(PARTS) as PartName[]) {
+      if (used.has(name) || !this.textures.exists(name)) {
+        this.idle.delete(name);
+        continue;
+      }
+      const since = this.idle.get(name);
+      if (since === undefined) this.idle.set(name, this.clock);
+      else if (this.clock - since >= IDLE_SEC) {
+        this.textures.remove(name);
+        this.idle.delete(name);
+      }
+    }
   }
   private stand(name: PartName, m: number, y: number, depth: number): Phaser.GameObjects.Image {
     return this.partImage(name, px(m), y).setDepth(depth);
@@ -225,13 +251,20 @@ export class BattleScene extends Phaser.Scene {
       this.clock += dt;
       this.watchQuality(delta);
       this.draw(session.state, dt);
+      this.sweepTextures();
     }
     this.link.onFrame(events);
   }
   /** 느린 기기에서는 장식부터 줄인다. */
   private watchQuality(delta: number): void {
     this.slowFrames = delta > 26 ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 0.5);
-    if (this.slowFrames > 90) this.lowQuality = true;
+    if (this.slowFrames <= 90 || this.strain === 2) return;
+    this.slowFrames = 0;
+    this.strain = this.strain === 0 && !this.link.light() ? 1 : 2;
+    if (this.strain === 2) this.game.events.emit('nf-strain');
+  }
+  private get lowQuality(): boolean {
+    return this.strain > 0 || this.link.light();
   }
 
   // ── 이벤트 → 연출과 소리
@@ -639,6 +672,8 @@ export class BattleScene extends Phaser.Scene {
     this.tint(v.body, v.flash > 0);
     this.under.fillStyle(COL.deep, 0.28).fillEllipse(v.x, v.y + 2, v.blade || v.rig ? 170 : 46, v.blade || v.rig ? 22 : 10);
     v.seen = true;
+    const left = this.cameras.main.scrollX;
+    v.root.setVisible(v.x > left - 200 && v.x < left + FIELD_W + 200); // 화면 밖은 그리지 않는다.
   }
   private tint(img: Phaser.GameObjects.Image, on: boolean): void {
     if (on) img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
@@ -780,7 +815,7 @@ export class BattleScene extends Phaser.Scene {
       n.t.setAlpha(Math.min(1, n.life * 3)).setVisible(n.life > 0);
     }
   }
-  /** 화면 밖 포격과 강타는 방향 화살표와 남은 초로 알린다. */
+  /** 화면 밖에 떨어질 공격은 방향 화살표와 남은 초로 알린다. */
   private drawShellHints(s: BattleState): void {
     const left = this.cameras.main.scrollX;
     const soon: [number, number] = [Infinity, Infinity];
@@ -790,10 +825,12 @@ export class BattleScene extends Phaser.Scene {
       if (side >= 0) soon[side as 0 | 1] = Math.min(soon[side as 0 | 1], (land - s.tick) / 60);
     };
     for (const v of s.shells) note(v.x, v.landTick);
+    const land = s.boss?.slamLandTick;
+    if (land != null) for (const z of bossDanger(s)) note((z.from + z.to) / 2, land);
     this.shellHints.forEach((t, i) => {
       const sec = soon[i as 0 | 1];
       t.setVisible(Number.isFinite(sec));
-      if (Number.isFinite(sec)) t.setText(i ? `포격 ${sec.toFixed(1)}초 ▶` : `◀ 포격 ${sec.toFixed(1)}초`);
+      if (Number.isFinite(sec)) t.setText(i ? `공격 ${sec.toFixed(1)}초 ▶` : `◀ 공격 ${sec.toFixed(1)}초`);
     });
   }
 }
@@ -801,13 +838,18 @@ export class BattleScene extends Phaser.Scene {
 export interface BattleView {
   restart(link: SceneLink): void;
   resize(cssWidth: number): void;
+  /** 지금 올라와 있는 그림. 자산 해제 시험이 읽는다. */
+  textures(): { key: string; w: number; h: number }[];
   destroy(): void;
 }
 
-const pixelWidth = (cssWidth: number) => Math.round(Math.min(1920, cssWidth * Math.min(window.devicePixelRatio || 1, 2)));
+const pixelWidth = (cssWidth: number, light: boolean) =>
+  Math.round(light ? Math.min(960, cssWidth) : Math.min(1920, cssWidth * Math.min(window.devicePixelRatio || 1, 2)));
 
 export function mountBattle(parent: HTMLElement, cssWidth: number, link: SceneLink): BattleView {
-  const w = pixelWidth(cssWidth);
+  let css = cssWidth;
+  let strained = false;
+  const w = pixelWidth(css, link.light());
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent,
@@ -823,12 +865,25 @@ export function mountBattle(parent: HTMLElement, cssWidth: number, link: SceneLi
     scale: { mode: Phaser.Scale.NONE },
   });
   game.scene.add('battle', BattleScene, true, link);
+  const fit = () => {
+    const nw = pixelWidth(css, strained || link.light());
+    if (nw !== game.scale.width) game.scale.resize(nw, Math.round((nw * FIELD_H) / FIELD_W));
+  };
+  game.events.on('nf-strain', () => {
+    strained = true;
+    fit();
+  });
   return {
     restart: (next) => void game.scene.start('battle', next),
-    resize(css) {
-      const nw = pixelWidth(css);
-      game.scale.resize(nw, Math.round((nw * FIELD_H) / FIELD_W));
+    resize(next) {
+      css = next;
+      fit();
     },
+    textures: () =>
+      game.textures.getTextureKeys().map((key) => {
+        const { width: w, height: h } = game.textures.get(key).getSourceImage() as HTMLCanvasElement;
+        return { key, w, h };
+      }),
     destroy: () => game.destroy(true),
   };
 }

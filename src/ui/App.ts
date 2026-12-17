@@ -77,6 +77,7 @@ export class App {
     hud.setMuted(this.sound.muted);
     stage.append(field, hud.toast, hud.top, hud.bottom, overlay);
     root.append(stage);
+    this.home.release();
     this.host.replaceChildren(root);
 
     const run: Running = {
@@ -115,6 +116,7 @@ export class App {
       session: run.session,
       sound: this.sound,
       shake: () => this.settings.shake,
+      light: () => this.settings.light,
       onFrame: (events) => this.onFrame(run, events),
     };
   }
@@ -144,6 +146,7 @@ export class App {
     run.resize.disconnect();
     run.session.input.setEnabled(false);
     run.view?.destroy();
+    this.sound.dispose();
     this.home.render();
     this.host.querySelector<HTMLElement>('#start')?.focus();
   }
@@ -296,6 +299,11 @@ export class App {
       this.toggle('화면 흔들림', this.settings.shake, (v) => {
         this.settings.shake = v;
         saveSettings(this.settings);
+      }),
+      this.toggle('가벼운 화면', this.settings.light, (v) => {
+        this.settings.light = v;
+        saveSettings(this.settings);
+        this.layout();
       }),
     );
     this.openOverlay([

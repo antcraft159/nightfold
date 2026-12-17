@@ -26,7 +26,11 @@ export function hitAlly(s: BattleState, ref: TargetRef, atk: number, source: Dam
 }
 
 export function grantShield(s: BattleState, u: { shield: Shield }, amount: number, durationTicks: number): void {
-  u.shield = { amount: Math.max(shieldOf(s, u), amount), until: Math.max(u.shield.until, s.tick + durationTicks) };
+  // 더 큰 쪽 하나만 남긴다. 작은 보호막으로 큰 보호막의 시간을 늘릴 수 없다.
+  const left = shieldOf(s, u);
+  const until = s.tick + durationTicks;
+  if (amount > left) u.shield = { amount, until };
+  else if (amount === left) u.shield.until = Math.max(u.shield.until, until);
 }
 
 /** 보호막부터 깎고 남은 값만 체력에 반영한다. */
