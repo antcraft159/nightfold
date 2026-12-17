@@ -78,7 +78,7 @@ describe('data/test-cases.json', () => {
     const s = battle();
     const e = dummy(s, 32);
     for (const x of [g.endX - 3.9, g.endX + 4.1])
-      s.soldiers.push({ id: s.nextId++, kind: 'shield', x, hp: 620, maxHp: 620, shield: { amount: 0, until: 0 }, attackReadyTick: 1e9 });
+      s.soldiers.push({ id: s.nextId++, kind: 'shield', x, hp: 620, maxHp: 620, shield: { amount: 0, until: 0 }, attackReadyTick: 1e9, nextShotBonus: 0, huskBurst: null });
     s.summonReadyTick.shield = 0;
     // 병사가 시험 중 걸어가지 않도록 위치를 마지막에 다시 맞춘다.
     s.heroX = g.startX;

@@ -2,8 +2,8 @@ import type { SoldierKind } from '../data/battleData';
 import { applyPending } from './combat';
 import { runDirector } from './director';
 import { chainAlive } from './relay';
-import { clampHeroX, markOnLane, useSkill } from './skills';
-import { type BattleState, type Commands, type Slot } from './state';
+import { clampHeroX, collectSeeds, expireFields, markOnLane, runFields, useSkill } from './skills';
+import { type BattleState, type Commands, isBoss, type Slot } from './state';
 import { enemyAttacks, heroAttack, moveUnits, soldierAttacks } from './units';
 
 /** 'ignored' 는 이미 서 있는 대원을 다시 고른 경우로, 교대 입력이 없던 것과 같다. */
@@ -48,6 +48,8 @@ export function trySummon(s: BattleState, kind: SoldierKind): boolean {
     maxHp: def.hp,
     shield: { amount: 0, until: 0 },
     attackReadyTick: s.tick,
+    nextShotBonus: 0,
+    huskBurst: null,
   });
   s.events.push({ type: 'summon', kind, id });
   return true;
@@ -65,6 +67,7 @@ function expire(s: BattleState): void {
   if (s.chain && !chainAlive(s)) s.chain = null;
   s.inkLanes = s.inkLanes.filter((l) => s.tick < l.until);
   s.speedLanes = s.speedLanes.filter((l) => s.tick < l.until);
+  expireFields(s);
   const b = s.boss;
   if (b?.stunnedUntil != null && s.tick >= b.stunnedUntil) {
     b.stunnedUntil = null;
@@ -88,10 +91,11 @@ function expire(s: BattleState): void {
 function resolveDeaths(s: BattleState): void {
   for (const e of s.enemies) {
     if (e.hp > 0) continue;
-    s.stats.kills++;
+    if (e.kind !== 'wall') s.stats.kills++;
     s.events.push({ type: 'death', target: 'enemy', id: e.id, kind: e.kind, x: e.x });
-    if (e.kind === 'warden') {
+    if (isBoss(e)) {
       s.boss = null;
+      s.seeds = [];
       s.cutterLocked = false;
       s.events.push({ type: 'unlock' });
     }
@@ -135,6 +139,7 @@ export function stepBattle(s: BattleState, cmd: Commands): void {
   const swap = cmd.swap === null ? 'ignored' : trySwap(s, cmd.swap);
   for (const kind of cmd.summon) trySummon(s, kind);
 
+  const heroFrom = s.heroX;
   moveHero(s, cmd.move);
   moveUnits(s);
   runDirector(s);
@@ -142,6 +147,8 @@ export function stepBattle(s: BattleState, cmd: Commands): void {
   if (ink?.kind === 'inkLane') for (const lane of s.inkLanes) markOnLane(s, lane, ink);
 
   if (cmd.skill && swap !== 'rejected') useSkill(s);
+  collectSeeds(s, heroFrom);
+  runFields(s);
   heroAttack(s);
   soldierAttacks(s);
   enemyAttacks(s);

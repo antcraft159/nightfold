@@ -1,6 +1,6 @@
 export type Cue =
   | 'swap' | 'reject' | 'ruler' | 'dash' | 'press' | 'fold' | 'patch' | 'summon' | 'beacon' | 'center'
-  | 'hit' | 'shell' | 'slam' | 'tick' | 'stagger' | 'unlock' | 'fall' | 'win' | 'lose' | 'boss';
+  | 'cloth' | 'chime' | 'snap' | 'hit' | 'shell' | 'slam' | 'tick' | 'stagger' | 'unlock' | 'fall' | 'win' | 'lose' | 'boss';
 
 /** 같은 소리가 겹쳐 시끄러워지지 않게 두는 최소 간격(초) */
 const GAP: Partial<Record<Cue, number>> = { hit: 0.07, shell: 0.1, reject: 0.15 };
@@ -90,6 +90,9 @@ export class Sound {
       case 'summon': this.tone(260, 200, 0.07, 0.35, 'triangle'); this.rustle(1200, 800, 0.06, 0.25); break;
       case 'beacon': this.tone(660, 660, 0.35, 0.25, 'sine'); this.tone(990, 990, 0.5, 0.18, 'sine', 0.1); break;
       case 'center': [392, 494, 587].forEach((f, i) => this.tone(f, f, 0.3, 0.22, 'triangle', i * 0.1)); break;
+      case 'cloth': this.rustle(700, 1600, 0.24, 0.5, 0.8); break;
+      case 'chime': this.tone(880, 880, 0.4, 0.2, 'sine'); this.tone(1320, 1320, 0.45, 0.12, 'sine', 0.07); break;
+      case 'snap': this.rustle(3200, 1200, 0.06, 0.6, 2); this.tone(520, 240, 0.08, 0.3, 'triangle'); break;
       case 'hit': this.rustle(1600, 700, 0.045, 0.22); break;
       case 'shell': this.tone(110, 45, 0.22, 0.55, 'sine'); this.rustle(600, 200, 0.18, 0.4); break;
       case 'slam': this.tone(90, 32, 0.45, 1, 'sine'); this.rustle(500, 120, 0.35, 0.8); break;

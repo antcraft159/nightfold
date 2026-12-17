@@ -2,10 +2,12 @@ import { heroPortrait } from '../art/paper';
 import { previewRelay } from '../core/relay';
 import type { BattleSession } from '../core/session';
 import { type BattleEvent, bossEnemy, isStaggered, type RejectReason, shieldOf, type Slot } from '../core/state';
-import type { BattleData, SoldierKind } from '../data/battleData';
+import type { BattleData, BossPattern, SoldierKind } from '../data/battleData';
+import { heroInfo } from '../data/heroes';
 import type { Action } from '../input/InputRouter';
 
 const REJECT: Record<RejectReason, string> = {
+  noTarget: '기술이 닿는 대상이 없습니다',
   swapCooldown: '아직 교대할 수 없습니다',
   heroDown: '쓰러진 대원입니다',
   skillCooldown: '기술을 준비하는 중입니다',
@@ -13,7 +15,12 @@ const REJECT: Record<RejectReason, string> = {
   summonCooldown: '병사를 준비하는 중입니다',
   soldierCap: '병사는 12명까지입니다',
 };
-const FINISH_HINT: readonly string[] = ['먹표 적 60% 감속', '병사 가속 길', '재인쇄 (먹표 2.2배)'];
+const BOSS_WARN: Record<BossPattern['type'], string> = {
+  slam: '강타 예고! 톱니 구역을 벗어나세요',
+  calendar: '바닥이 접힙니다! 톱니 구역을 벗어나세요',
+  seeds: '낱알을 굴립니다! 5초 안에 밟으세요',
+  plates: '인쇄판이 내려옵니다! 두 판을 피하세요',
+};
 const KINDS: readonly SoldierKind[] = ['shield', 'ranged', 'siege'];
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] {
@@ -43,7 +50,7 @@ export class Hud {
   private readonly time = el('div', 'time');
   private readonly goal = el('div', 'goal');
   private readonly cutter = this.gauge('재단기', 'cutter');
-  private readonly boss = this.gauge('파수꾼', 'boss');
+  private readonly boss: ReturnType<Hud['gauge']>;
   private readonly stagger = this.gauge('무력화', 'stagger');
   private readonly cells: HTMLElement[] = [];
   private readonly relay = el('div', 'relay');
@@ -60,6 +67,7 @@ export class Hud {
   private toastRank = 0;
 
   constructor(private readonly data: BattleData) {
+    this.boss = this.gauge(data.boss.name.replace('재단 ', ''), 'boss');
     this.pauseBtn.setAttribute('aria-label', '일시정지');
     const left = el('div', 'col');
     left.append(this.base.root, this.command.root);
@@ -92,7 +100,7 @@ export class Hud {
       const note = el('small');
       text.append(el('b', '', h.name), note);
       const hp = el('i', 'hp');
-      btn.append(heroPortrait(i, 72), text, hp, el('kbd', '', String(i + 1)));
+      btn.append(heroPortrait(h.id, 72), text, hp, el('kbd', '', String(i + 1)));
       this.slots.push({ btn, hp, note });
       slots.append(btn);
     });
@@ -153,13 +161,13 @@ export class Hud {
         case 'reject': this.say(REJECT[e.reason], 0.9, 0); break;
         case 'wave': {
           const list = e.units.map((u) => `${this.data.enemies[u.kind].name} ${u.count}`).join(', ');
-          this.say(`적 등장: ${list}`, 3);
+          this.say(e.rear ? `뒤쪽에서 적 등장: ${list}` : `적 등장: ${list}`, 3, e.rear ? 2 : 1);
           break;
         }
         case 'beacon': this.say(`봉화 점화, 지휘력 +${this.data.beacon.gain}`, 2.5); break;
         case 'center': this.say('중앙 거점 점령, 병사가 45m에서 합류합니다', 3); break;
-        case 'bossSpawn': this.say('재단 파수꾼 등장! 강타 예고 때 먹솔 → 달각손으로 무력화하세요', 4.5, 3); break;
-        case 'slamWarn': this.say('강타 예고! 톱니 구역을 벗어나세요', 1.9, 2); break;
+        case 'bossSpawn': this.say(`${this.data.boss.name} 등장! 큰 기술을 예고할 때 무력화를 노리세요`, 4.5, 3); break;
+        case 'slamWarn': this.say(BOSS_WARN[this.data.boss.pattern.type], 1.9, 2); break;
         case 'stagger': this.say('무력화! 4초 동안 피해 30% 증가', 3, 3); break;
         case 'unlock': this.say('재단기 잠금 해제! 공성병과 함께 부수세요', 4, 3); break;
         case 'death':
@@ -181,7 +189,7 @@ export class Hud {
     const left = Math.ceil(sec(s.data.maxTicks - s.tick));
     setText(this.time, `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
     this.time.classList.toggle('late', left <= 30);
-    setText(this.goal, !s.bossSpawned ? '75m까지 전진' : s.cutterLocked ? '파수꾼 처치' : '재단기 파괴');
+    setText(this.goal, !s.bossSpawned ? '75m까지 전진' : s.cutterLocked ? `${s.data.boss.name.replace('재단 ', '')} 처치` : '재단기 파괴');
 
     setVar(this.cutter.root, '--v', s.cutterHp / s.data.cutter.hp);
     setText(this.cutter.value, s.cutterLocked ? '잠김' : s.cutterHp.toLocaleString('ko-KR'));
@@ -230,7 +238,7 @@ export class Hud {
             ? `덧대기 · ${foldMinDistanceM}m 벌리면 길 접기`
             : `덧대기 · 보호막 ${shield.amount}`;
       const last = ([0, 1, 2] as Slot[]).filter((v) => !p.filled.includes(v));
-      const tail = p.filled.length === 2 ? ` + ${FINISH_HINT[last[0]!]}` : '';
+      const tail = p.filled.length === 2 ? ` + ${heroInfo(s.data.heroes[last[0]!].id).hint}` : '';
       setText(this.hintTime, `${sec(p.ticksLeft).toFixed(1)}초 · `);
       setText(this.hintText, bonus);
       setText(this.hintTail, tail);

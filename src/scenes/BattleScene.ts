@@ -1,10 +1,12 @@
 import Phaser from 'phaser';
-import { C, HERO_RIGS, PARTS, type Part, type PartName, renderGround, renderHouses, renderPart, renderSky } from '../art/paper';
+import { THEMES } from '../art/campaign';
+import { C, type Motion, PARTS, type Part, type PartName, renderGround, renderHouses, renderPart, renderSky, type Rig, rigOf } from '../art/paper';
 import type { Cue, Sound } from '../audio/Sound';
 import { previewRelay } from '../core/relay';
 import type { BattleSession } from '../core/session';
-import { type BattleEvent, type BattleState, type Enemy, isInked, isStaggered, shieldOf, type Slot, type Soldier } from '../core/state';
-import { ASSUMED } from '../data/battleData';
+import { bossDanger, type BattleEvent, type BattleState, type Enemy, isBoss, isInked, isStaggered, isStunned, shieldOf, type Slot, type Soldier } from '../core/state';
+import { ASSUMED, type BossKind, type SkillKind } from '../data/battleData';
+import { HEROES } from '../data/heroes';
 
 export const FIELD_W = 1280;
 export const FIELD_H = 476;
@@ -21,6 +23,10 @@ const COL = {
   ink: hex(C.ink), deep: hex(C.inkDeep), paper: hex(C.paper), brass: hex(C.brass), teal: hex(C.teal),
   danger: hex(C.danger), cold: hex(C.cold), copper: hex(C.copper),
 };
+const COMMON_PARTS: readonly PartName[] = [
+  'shield', 'ranged', 'siege', 'scout', 'block', 'gun', 'rush', 'flyer', 'warden', 'wardenBlade', 'wall', 'seed', 'pinwheel',
+  'bureau', 'beacon', 'flag', 'cutter', 'lock',
+];
 const laneY = (id: number) => FOOT_Y + [0, -11, 9, -5, 14, 4][id % 6]!;
 
 /** 한 점에 모인 유닛도 세어 볼 수 있게 그림만 조금 벌린다. 판정 위치는 그대로다. */
@@ -33,7 +39,21 @@ export interface SceneLink {
   onFrame: (events: BattleEvent[]) => void;
 }
 
+const SKILL_CUE: Record<SkillKind, Cue> = {
+  inkLane: 'ruler', dash: 'dash', press: 'press', tent: 'cloth', stitch: 'cloth', snipe: 'snap', wick: 'chime', halt: 'snap',
+  guard: 'cloth', leap: 'dash', ash: 'cloth', pry: 'press', delay: 'ruler', husk: 'chime', types: 'ruler',
+};
+/** 보스는 영입 뒤의 대원과 같은 인물이다. 크게 그려 쓴다. */
+const bossHeroId = (kind: BossKind): string | undefined => HEROES.find((h) => h.recruitOf === kind)?.def.id;
+const BOSS_SCALE = 1.75;
+
+interface RigView {
+  root: Phaser.GameObjects.Container;
+  body: Phaser.GameObjects.Image;
+  extras: { img: Phaser.GameObjects.Image; motion: Motion; x: number; y: number; side: 1 | -1 }[];
+}
 interface UnitView {
+  rig?: RigView;
   root: Phaser.GameObjects.Container;
   body: Phaser.GameObjects.Image;
   blade?: Phaser.GameObjects.Image;
@@ -56,7 +76,8 @@ export class BattleScene extends Phaser.Scene {
   private under!: Phaser.GameObjects.Graphics;
   private over!: Phaser.GameObjects.Graphics;
   private units = new Map<number, UnitView>();
-  private heroes: { root: Phaser.GameObjects.Container; extras: Phaser.GameObjects.Image[]; body: Phaser.GameObjects.Image }[] = [];
+  private heroes: RigView[] = [];
+  private props = new Map<number, Phaser.GameObjects.Image>();
   private heroX = 0;
   private heroAct = 0;
   private heroFlash = 0;
@@ -86,6 +107,7 @@ export class BattleScene extends Phaser.Scene {
 
   create(): void {
     this.units.clear();
+    this.props.clear();
     this.heroes = [];
     this.numbers = [];
     this.scraps = [];
@@ -124,14 +146,8 @@ export class BattleScene extends Phaser.Scene {
         .setVisible(false),
     ) as [Phaser.GameObjects.Text, Phaser.GameObjects.Text];
 
-    for (const rig of HERO_RIGS) {
-      const root = this.add.container(0, 0).setVisible(false);
-      const behind = rig.extras.filter((e) => e.behind).map((e) => this.partImage(e.part, e.x, e.y, e.flip));
-      const body = this.partImage(rig.body, 0, 0);
-      const front = rig.extras.filter((e) => !e.behind).map((e) => this.partImage(e.part, e.x, e.y, e.flip));
-      root.add([...behind, body, ...front]);
-      this.heroes.push({ root, body, extras: [...behind, ...front] });
-    }
+    this.heroes = d.heroes.map((h) => this.buildRig(rigOf(h.id)));
+    for (const h of this.heroes) h.root.setVisible(false);
     this.heroX = this.link.session.state.heroX;
     const cam = this.cameras.main;
     cam.setOrigin(0, 0);
@@ -146,12 +162,42 @@ export class BattleScene extends Phaser.Scene {
     this.cameras.main.setZoom(this.scale.width / FIELD_W);
   }
   private makeTextures(): void {
+    // 이번 편성과 골목에 쓰는 것만 만든다. 전투를 떠나면 게임과 함께 모두 해제된다.
+    const d = this.link.session.state.data;
+    const bossId = bossHeroId(d.boss.kind);
+    const rigs = [...d.heroes.map((h) => h.id), ...(bossId ? [bossId] : [])].map(rigOf);
+    const names = new Set<PartName>(COMMON_PARTS);
+    for (const r of rigs) for (const p of [r.body, ...r.extras.map((e) => e.part)]) names.add(p);
+    for (const name of names) if (!this.textures.exists(name)) this.textures.addCanvas(name, renderPart(name, TEX));
     if (this.textures.exists('sky')) return;
-    for (const name of Object.keys(PARTS) as PartName[]) this.textures.addCanvas(name, renderPart(name, TEX));
-    this.textures.addCanvas('sky', renderSky(FIELD_W, FIELD_H));
-    this.textures.addCanvas('far', renderHouses(1280, 330, 11, false));
-    this.textures.addCanvas('near', renderHouses(1280, 260, 42, true));
-    this.textures.addCanvas('ground', renderGround(1280, FIELD_H - GROUND_TOP));
+    const t = THEMES[d.stageId] ?? THEMES['1-1']!;
+    this.textures.addCanvas('sky', renderSky(FIELD_W, FIELD_H, t));
+    this.textures.addCanvas('far', renderHouses(1280, 330, 11, false, t));
+    this.textures.addCanvas('near', renderHouses(1280, 260, 42, true, t));
+    this.textures.addCanvas('ground', renderGround(1280, FIELD_H - GROUND_TOP, t));
+  }
+  private buildRig(rig: Rig): RigView {
+    const root = this.add.container(0, 0);
+    const body = this.partImage(rig.body, 0, 0);
+    const extras = rig.extras.map((e) => ({ img: this.partImage(e.part, e.x, e.y, e.flip), motion: e.motion, x: e.x, y: e.y, side: e.flip ? (-1 as const) : (1 as const) }));
+    const behind = extras.filter((_, i) => rig.extras[i]!.behind).map((e) => e.img);
+    root.add([...behind, body, ...extras.map((e) => e.img).filter((i) => !behind.includes(i))]);
+    return { root, body, extras };
+  }
+  private moveRig(rig: RigView, dt: number, act: number, moving: boolean): void {
+    const t = this.clock;
+    for (const { img, motion, x, y, side } of rig.extras)
+      switch (motion) {
+        case 'sweep': img.setRotation(Math.sin(t * 4) * 0.12 - act * 1.1); break;
+        case 'wheel': img.rotation += dt * ((moving ? 11 : 1.2) + act * 26); break;
+        case 'clampL': img.setRotation(0.35 - act * 0.75).setX(x + act * 8); break;
+        case 'clampR': img.setRotation(-0.35 + act * 0.75).setX(x - act * 8); break;
+        case 'sway': img.setRotation(Math.sin(t * 3.2) * 0.13 - act * 0.6); break;
+        case 'swing': img.setRotation(Math.sin(t * 2.4) * 0.06 - act * 1.5); break;
+        case 'lift': img.setY(y - act * 20 + Math.sin(t * 5) * 1.2); break;
+        case 'flap': img.setRotation(side * (Math.sin(t * (moving ? 18 : 6)) * 0.22 + act * 0.5)); break;
+        case 'open': img.setScale((0.72 + act * 0.5) / TEX, (0.8 + act * 0.35) / TEX); break;
+      }
   }
   private partImage(name: PartName, x: number, y: number, flip = false): Phaser.GameObjects.Image {
     const p: Part = PARTS[name];
@@ -205,11 +251,11 @@ export class BattleScene extends Phaser.Scene {
         break;
       case 'skill':
         this.heroAct = 0.45;
-        play((['ruler', 'dash', 'press'] as const)[e.slot]);
-        if (e.slot === 2) {
+        play(SKILL_CUE[e.kind]);
+        if (e.kind === 'press' || e.kind === 'pry') {
           this.rings.push({ x: e.toX, r: 3, life: 0.35, max: 0.35, color: COL.copper });
           this.shake(0.12);
-        } else if (e.slot === 1) for (let i = 0; i <= 5; i++) this.burst(e.fromX + (i / 5) * (e.toX - e.fromX), 20, COL.paper, 3);
+        } else if (e.kind === 'dash' || e.kind === 'leap') for (let i = 0; i <= 5; i++) this.burst(e.fromX + (i / 5) * (e.toX - e.fromX), 20, COL.paper, 3);
         break;
       case 'fold':
         play('fold');
@@ -221,6 +267,49 @@ export class BattleScene extends Phaser.Scene {
         this.rings.push({ x: e.x, r: 4, life: 0.6, max: 0.6, color: COL.teal });
         this.floatText(e.x, 120, `덧대기 +${e.amount}`, C.teal, 22);
         break;
+      case 'snipe':
+        this.bolt(e.fromX, 50, e.toX, 34, 0.12, 2, COL.paper, 6);
+        break;
+      case 'strike':
+        play('press');
+        this.rings.push({ x: e.x, r: e.radiusM, life: 0.35, max: 0.35, color: COL.paper });
+        this.burst(e.x, 12, COL.paper, 12);
+        break;
+      case 'burst':
+        play('snap');
+        this.rings.push({ x: e.x, r: 2, life: 0.4, max: 0.4, color: COL.brass });
+        break;
+      case 'tentBlock':
+        play('cloth');
+        this.floatText(e.x, 130, `막음 ${e.amount}`, C.teal, 18);
+        break;
+      case 'heal':
+        if (!e.bench) this.floatText(e.x, 100, `+${e.amount}`, '#B5E39B', 17);
+        break;
+      case 'calendar':
+        play('fold');
+        this.folds.push({ from: e.x - 3, to: e.x + 3, life: 0.5 });
+        if (e.hit) this.shake(0.3);
+        break;
+      case 'plates':
+        play('slam');
+        for (const x of e.xs) {
+          this.rings.push({ x, r: 2, life: 0.4, max: 0.4, color: COL.danger });
+          this.burst(x, 10, COL.paper, 18);
+        }
+        this.shake(0.3);
+        break;
+      case 'seeds':
+        play('ruler');
+        break;
+      case 'seedTaken':
+        play('chime');
+        this.floatText(e.x, 60, `지휘력 +${e.gain}`, '#FFD777', 18);
+        break;
+      case 'sprout':
+        play('cloth');
+        this.burst(e.x, 20, 0x93ae63, 14);
+        break;
       case 'finisher':
         this.burst(e.x, 50, COL.brass, 16);
         break;
@@ -230,7 +319,7 @@ export class BattleScene extends Phaser.Scene {
           const u = this.units.get(e.id);
           if (u) u.lunge = 0.2;
         }
-        const ranged = e.kind === 'ranged' || e.kind === 'siege' || e.kind === 'NF-001-01';
+        const ranged = e.kind === 'ranged' || e.kind === 'siege' || (e.by === 'hero' && s.data.heroes[e.id as Slot].attackRangeM > 6);
         if (e.kind === 'gun') this.bolt(e.fromX, 70, e.toX, 6, ASSUMED.shellWarningTicks / 60, 170, COL.deep, 8);
         else if (ranged) this.bolt(e.fromX, 34, e.toX, 34, e.kind === 'siege' ? 0.34 : 0.14, e.kind === 'siege' ? 90 : 4, e.kind === 'ranged' ? COL.brass : COL.deep, e.kind === 'siege' ? 8 : 4);
         break;
@@ -244,14 +333,14 @@ export class BattleScene extends Phaser.Scene {
           if (u) u.flash = 0.06;
         }
         const ally = e.target !== 'enemy' && e.target !== 'cutter';
-        if (e.absorbed > 0) this.floatText(e.x, 100, `보호막 −${e.absorbed}`, C.teal, 15);
+        if (e.absorbed > 0 && (ally || e.absorbed > 40)) this.floatText(e.x, 100, `보호막 −${e.absorbed}`, C.teal, 15);
         if (e.amount > 0 && (!this.lowQuality || e.heavy))
           this.floatText(e.x, e.target === 'cutter' ? 190 : e.heavy ? 112 : 82, String(e.amount), ally ? '#FF9A84' : e.heavy ? '#FFD777' : C.paper, e.heavy ? 29 : 18);
         break;
       }
       case 'death':
         play('fall');
-        this.burst(e.x, 36, e.target === 'enemy' ? COL.cold : COL.paper, e.kind === 'warden' ? 60 : 14);
+        this.burst(e.x, 36, e.target === 'enemy' ? COL.cold : COL.paper, e.target === 'enemy' && s.data.boss.kind === e.kind ? 60 : 14);
         break;
       case 'shellLand':
         play('shell');
@@ -355,11 +444,11 @@ export class BattleScene extends Phaser.Scene {
     g.fillTriangle(a + 6, y0, b + 6, y0, b - 6, y1).fillTriangle(a + 6, y0, b - 6, y1, a - 6, y1);
   }
   /** 적 위험 구역: 톱니 테두리 + 줄어드는 눈금 */
-  private dangerBand(center: number, radius: number, left: number): void {
+  private dangerBand(from: number, to: number, left: number): void {
     const g = this.under;
-    const x0 = px(center - radius);
-    const x1 = px(center + radius);
-    this.band(center - radius, center + radius, COL.danger, 0.2 + 0.18 * (1 - left));
+    const x0 = px(from);
+    const x1 = px(to);
+    this.band(from, to, COL.danger, 0.2 + 0.18 * (1 - left));
     const teeth = Math.max(4, Math.round((x1 - x0) / 16));
     const w = (x1 - x0) / teeth;
     g.fillStyle(COL.danger, 0.95);
@@ -405,17 +494,89 @@ export class BattleScene extends Phaser.Scene {
         g.lineBetween(px(m) + 11, 384, px(m) + 23, 384);
       }
     }
-    for (const v of s.shells) this.dangerBand(v.x, ASSUMED.shellRadiusM, (v.landTick - s.tick) / ASSUMED.shellWarningTicks);
+    for (const v of s.shells) this.dangerBand(v.x - ASSUMED.shellRadiusM, v.x + ASSUMED.shellRadiusM, (v.landTick - s.tick) / ASSUMED.shellWarningTicks);
+    this.drawFields(s);
+    for (const z of bossDanger(s)) {
+      this.dangerBand(z.from, z.to, z.left);
+      if (boss.pattern.type === 'plates') {
+        // 내려오는 활판. 그림자가 먼저 닿아 있다.
+        const y = 340 - 250 * z.left;
+        this.over.fillStyle(COL.deep, 1).fillRect(px(z.from) - 3, y - 25, px(z.to) - px(z.from) + 6, 31);
+        this.over.fillStyle(COL.paper, 1).fillRect(px(z.from), y - 22, px(z.to) - px(z.from), 22);
+      } else if (boss.pattern.type === 'calendar') {
+        // 양끝부터 말려 올라오는 종이
+        const curl = 14 + 46 * (1 - z.left);
+        this.over.fillStyle(COL.paper, 0.9);
+        this.over.fillTriangle(px(z.from), 412, px(z.from) + curl, 412, px(z.from) + curl * 0.8, 412 - curl);
+        this.over.fillTriangle(px(z.to), 412, px(z.to) - curl, 412, px(z.to) - curl * 0.8, 412 - curl);
+      }
+    }
     const b = s.boss;
     if (b?.slamLandTick != null) {
-      const e = s.enemies.find((v) => v.id === b.enemyId);
-      const left = (b.slamLandTick - s.tick) / boss.slam.warningTicks;
-      if (e) this.dangerBand(e.x, boss.slam.radiusM, left);
+      const left = (b.slamLandTick - s.tick) / boss.pattern.warningTicks;
       if (this.clock >= this.tickSoundAt) {
         this.link.sound.play('tick');
         this.tickSoundAt = this.clock + 0.07 + 0.25 * left;
       }
     }
+  }
+
+  /** 대원이 깔아 둔 것과 씨앗금고의 낱알 */
+  private drawFields(s: BattleState): void {
+    const g = this.under;
+    const seen = new Set<number>();
+    const prop = (id: number, part: PartName, x: number, y: number) => {
+      seen.add(id);
+      let img = this.props.get(id);
+      if (!img) this.props.set(id, (img = this.partImage(part, 0, 0).setDepth(60)));
+      return img.setPosition(x, y);
+    };
+    for (const a of s.ashes) {
+      this.band(a.x - a.radiusM, a.x + a.radiusM, 0x5a2a1c, 0.5, 362, 404);
+      for (let i = 0; i < 12; i++) {
+        const k = (this.clock * 0.7 + i * 0.37) % 1;
+        g.fillStyle(0xff9a4d, 1 - k).fillCircle(px(a.x - a.radiusM + ((i * 0.618) % 1) * a.radiusM * 2), 398 - k * 60, 3.4 * (1 - k) + 1);
+      }
+    }
+    for (const z of s.slowZones) {
+      this.band(z.from, z.to, COL.cold, 0.35, 362, 404);
+      g.lineStyle(2, COL.paper, 0.9);
+      for (let x = px(z.from) + 8; x < px(z.to) - 16; x += 24) g.strokeRect(x, 376, 16, 14);
+    }
+    for (const v of s.strikes) g.lineStyle(3, COL.paper, 0.9).strokeEllipse(px(v.x), 386, v.radiusM * 2 * PPM, 34);
+    for (const v of s.guards) {
+      g.fillStyle(0x5e99a6, 0.26).fillEllipse(px(v.x), 386, v.radiusM * 2 * PPM, 62);
+      g.lineStyle(3, 0x9bd6cd, 0.9).strokeEllipse(px(v.x), 386, v.radiusM * 2 * PPM * (0.96 + 0.04 * Math.sin(this.clock * 6)), 62);
+    }
+    for (const t of s.tents) {
+      const o = this.over;
+      const [a, b] = [px(t.from), px(t.to)];
+      const top = 248;
+      o.lineStyle(4, COL.copper, 1).lineBetween(a + 6, 400, a + 6, top + 30).lineBetween(b - 6, 400, b - 6, top + 30);
+      const n = 6;
+      for (let i = 0; i < n; i++) {
+        const x0 = a + ((b - a) / n) * i;
+        const x1 = a + ((b - a) / n) * (i + 1);
+        o.fillStyle(i % 2 ? COL.paper : COL.teal, 0.92).fillTriangle(x0, top + 34, x1, top + 34, (a + b) / 2, top);
+      }
+      this.bar((a + b) / 2, top - 12, 70, t.left / 400, COL.teal);
+    }
+    for (const d of s.decoys) {
+      g.lineStyle(4, COL.copper, 1).lineBetween(px(d.x), 396, px(d.x), 330);
+      const img = prop(d.id, 'pinwheel', px(d.x), 326);
+      img.rotation = this.clock * 9;
+    }
+    for (const v of s.seeds) {
+      const left = (v.growTick - s.tick) / 300;
+      prop(v.id, 'seed', px(v.x), 396).setScale((1 + 0.5 * (1 - left)) / TEX);
+      g.fillStyle(COL.deep, 0.8).fillRect(px(v.x) - 18, 404, 36, 6);
+      g.fillStyle(0x93ae63, 1).fillRect(px(v.x) - 17, 405, 34 * left, 4);
+    }
+    for (const [id, img] of this.props)
+      if (!seen.has(id)) {
+        img.destroy();
+        this.props.delete(id);
+      }
   }
 
   /** 첫 위치 표식과, 지금 세 번째 기술을 쓰면 나올 결과 */
@@ -445,12 +606,16 @@ export class BattleScene extends Phaser.Scene {
       .setPosition((x0 + x1) / 2, 434);
   }
 
-  private unitView(id: number, kind: PartName): UnitView {
+  private unitView(id: number, kind: Enemy['kind'] | Soldier['kind']): UnitView {
     let v = this.units.get(id);
     if (!v) {
-      const body = this.partImage(kind, 0, 0);
-      const root = this.add.container(0, 0, [body]).setDepth(kind === 'warden' ? 90 : 100 + laneY(id));
-      v = { root, body, x: Number.NaN, y: laneY(id), kind, hop: id * 1.7, lunge: 0, flash: 0, seen: true };
+      const heroId = bossHeroId(kind as BossKind);
+      const rig = heroId ? this.buildRig(rigOf(heroId)) : undefined;
+      const body = rig ? rig.body : this.partImage(kind as PartName, 0, 0);
+      if (rig) rig.root.setScale(-BOSS_SCALE, BOSS_SCALE);
+      const big = rig !== undefined || kind === 'warden';
+      const root = this.add.container(0, 0, [rig ? rig.root : body]).setDepth(big ? 90 : kind === 'wall' ? 95 : 100 + laneY(id));
+      v = { rig, root, body, x: Number.NaN, y: laneY(id), kind, hop: id * 1.7, lunge: 0, flash: 0, seen: true };
       if (kind === 'warden') {
         v.blade = this.partImage('wardenBlade', 0, -150);
         root.add(v.blade);
@@ -472,7 +637,7 @@ export class BattleScene extends Phaser.Scene {
     v.root.setScale(1, 1 + Math.sin(v.hop) * 0.015);
     v.root.setRotation(walking ? Math.sin(v.hop) * 0.05 : 0);
     this.tint(v.body, v.flash > 0);
-    this.under.fillStyle(COL.deep, 0.28).fillEllipse(v.x, v.y + 2, v.kind === 'warden' ? 170 : 46, v.kind === 'warden' ? 22 : 10);
+    this.under.fillStyle(COL.deep, 0.28).fillEllipse(v.x, v.y + 2, v.blade || v.rig ? 170 : 46, v.blade || v.rig ? 22 : 10);
     v.seen = true;
   }
   private tint(img: Phaser.GameObjects.Image, on: boolean): void {
@@ -503,8 +668,16 @@ export class BattleScene extends Phaser.Scene {
   }
   private drawEnemy(s: BattleState, e: Enemy, dt: number): void {
     const v = this.unitView(e.id, e.kind);
-    this.place(v, e.x, dt, -1, e.kind === 'warden' ? 0 : spread(e.id));
-    const boss = e.kind === 'warden';
+    const boss = isBoss(e);
+    this.place(v, e.x, dt, e.dir, boss || e.kind === 'wall' ? 0 : spread(e.id));
+    if (!boss && e.dir === 1) v.root.scaleX = -1;
+    if (e.flying) v.root.y -= 34 + Math.sin(this.clock * 3 + e.id) * 5;
+    if (v.rig) {
+      const wind = s.boss?.slamLandTick != null;
+      this.moveRig(v.rig, dt, wind ? 0.6 + 0.4 * Math.sin(this.clock * 12) : Math.sin((v.lunge / 0.2) * Math.PI), false);
+      for (const x of v.rig.extras) this.tint(x.img, v.flash > 0);
+      if (isStaggered(s)) v.root.setRotation(Math.sin(this.clock * 14) * 0.03 - 0.05);
+    }
     if (v.blade && s.boss) {
       const wind = s.boss.slamLandTick;
       const goal = isStaggered(s) ? -96 : wind === null ? -138 : -150 - 18 * (1 - (wind - s.tick) / 120);
@@ -513,9 +686,11 @@ export class BattleScene extends Phaser.Scene {
       this.tint(v.blade, v.flash > 0);
       if (isStaggered(s)) v.root.setRotation(Math.sin(this.clock * 14) * 0.03 - 0.05);
     }
-    const top = v.y - (boss ? 204 : e.kind === 'block' ? 96 : 78);
-    if (!boss) this.bar(v.x, top, 42, e.hp / e.maxHp, COL.danger);
+    const top = v.y - (boss ? 204 : e.kind === 'block' ? 96 : e.flying ? 138 : 78);
+    if (!boss) this.bar(v.x, top, 42, e.hp / e.maxHp, COL.danger, shieldOf(s, e) / 200);
     const g = this.over;
+    if (isStunned(s, e)) g.fillStyle(COL.paper, 1).fillRect(v.x - 8, top + 12, 5, 14).fillRect(v.x + 3, top + 12, 5, 14);
+    if (s.tick < e.defDownUntil) g.fillStyle(COL.brass, 1).fillTriangle(v.x + 24, top - 2, v.x + 36, top - 2, v.x + 30, top + 9);
     if (isInked(s, e)) {
       // 머리 위 주소표와 남은 시간
       const y = top - 24;
@@ -538,18 +713,14 @@ export class BattleScene extends Phaser.Scene {
     const y = FOOT_Y + 4;
     const t = this.clock;
     const act = Math.sin(Math.min(1, this.heroAct / 0.45) * Math.PI);
-    const bob = s.moving ? Math.abs(Math.sin(t * 13)) * (slot === 1 ? 2 : 6) : Math.sin(t * 3) * 1.2;
+    const wheeled = s.data.heroes[slot].skill.kind === 'dash';
+    const low = s.data.heroes[slot].skill.kind === 'inkLane';
+    const bob = s.moving ? Math.abs(Math.sin(t * 13)) * (wheeled ? 2 : 6) : Math.sin(t * 3) * 1.2;
     h.root.setPosition(x, y - bob).setDepth(100 + y);
-    h.root.setScale(s.facing * 1.12, 1.12 * (slot === 0 ? 1 - act * 0.14 : 1 + Math.sin(t * 3) * 0.012));
+    h.root.setScale(s.facing * 1.12, 1.12 * (low ? 1 - act * 0.14 : 1 + Math.sin(t * 3) * 0.012));
     h.root.setRotation(s.moving ? s.facing * 0.06 : 0);
-    const [a, b] = h.extras;
-    if (slot === 0) a!.setRotation(Math.sin(t * 4) * 0.12 - act * 1.1);
-    if (slot === 1) a!.rotation += dt * ((s.moving ? 11 : 1.2) + act * 26);
-    if (slot === 2) {
-      a!.setRotation(0.35 - act * 0.75).setX(-24 + act * 8);
-      b!.setRotation(-0.35 + act * 0.75).setX(24 - act * 8);
-    }
-    for (const img of [h.body, ...h.extras]) this.tint(img, this.heroFlash > 0.06);
+    this.moveRig(h, dt, act, s.moving);
+    for (const img of [h.body, ...h.extras.map((e) => e.img)]) this.tint(img, this.heroFlash > 0.06);
     this.under.fillStyle(COL.deep, 0.32).fillEllipse(x, y + 2, 66, 12);
     this.under.lineStyle(3, COL.brass, 0.9).strokeEllipse(x, y + 2, 74, 16);
     const hero = s.heroes[slot];

@@ -1,4 +1,4 @@
-import { type BattleState, type DamageSource, type Enemy, type PendingDamage, type Shield, type TargetRef, isStaggered, shieldOf } from './state';
+import { type BattleState, type DamageSource, type Enemy, EPS, isBoss, isStaggered, type PendingDamage, type Shield, shieldOf, type Slot, type Soldier, type TargetRef } from './state';
 
 /** 공격력 × 배율 × 100 ÷ (100 + 방어력) × 받는 피해 배율. 타격마다 마지막에 반올림한다. */
 export function computeDamage(atk: number, scale: number, def: number, takenMult = 1): number {
@@ -6,16 +6,23 @@ export function computeDamage(atk: number, scale: number, def: number, takenMult
 }
 
 export function takenMultOf(s: BattleState, e: Enemy): number {
-  return e.kind === 'warden' && isStaggered(s) ? s.data.boss.stagger.damageTakenMult : 1;
+  return isBoss(e) && isStaggered(s) ? s.data.boss.stagger.damageTakenMult : 1;
+}
+
+export const defOf = (s: BattleState, e: Enemy): number => Math.max(0, e.def - (s.tick < e.defDownUntil ? e.defDown : 0));
+
+/** 여울틀이 피해를 대신 받는 동안의 추가 방어력까지 더한다. */
+export function heroDefense(s: BattleState, slot: Slot): number {
+  return s.guards.reduce((d, g) => (g.slot === slot && s.tick < g.until ? Math.max(d, s.data.heroes[slot].def + g.defBonus) : d), s.data.heroes[slot].def);
 }
 
 export function hitEnemy(s: BattleState, e: Enemy, atk: number, scale: number, heavy = false): void {
-  s.pending.push({ ref: { t: 'enemy', id: e.id }, amount: computeDamage(atk, scale, e.def, takenMultOf(s, e)), source: 'ally', heavy });
+  s.pending.push({ ref: { t: 'enemy', id: e.id }, amount: computeDamage(atk, scale, defOf(s, e), takenMultOf(s, e)), source: 'ally', heavy });
 }
 
 export function hitAlly(s: BattleState, ref: TargetRef, atk: number, source: DamageSource): void {
-  const def = ref.t === 'hero' ? s.data.heroes[ref.slot].def : 0;
-  s.pending.push({ ref, amount: computeDamage(atk, 1, def), source, heavy: source === 'slam' });
+  const def = ref.t === 'hero' ? heroDefense(s, ref.slot) : 0;
+  s.pending.push({ ref, amount: computeDamage(atk, 1, def), source, heavy: source === 'slam' || source === 'calendar' || source === 'plates' });
 }
 
 export function grantShield(s: BattleState, u: { shield: Shield }, amount: number, durationTicks: number): void {
@@ -29,6 +36,38 @@ function absorb(s: BattleState, u: { hp: number; shield: Shield }, amount: numbe
   const lost = Math.min(u.hp, amount - absorbed);
   u.hp -= lost;
   return { lost, absorbed };
+}
+
+const missing = (u: Soldier) => u.maxHp - u.hp;
+/** 잃은 체력이 많은 순, 같으면 먼저 생성된 순 */
+export const mostHurt = (s: BattleState): Soldier[] => s.soldiers.filter((u) => missing(u) > 0).sort((a, b) => missing(b) - missing(a) || a.id - b.id);
+
+export function healSoldier(s: BattleState, u: Soldier, amount: number): void {
+  const gain = Math.min(missing(u), Math.round(amount));
+  if (gain <= 0) return;
+  u.hp += gain;
+  s.events.push({ type: 'heal', target: 'soldier', id: u.id, x: u.x, amount: gain, bench: false });
+}
+export function healHero(s: BattleState, slot: Slot, amount: number): void {
+  const h = s.heroes[slot];
+  const gain = Math.min(s.data.heroes[slot].hp - h.hp, Math.round(amount));
+  if (h.hp <= 0 || gain <= 0) return;
+  h.hp += gain;
+  s.events.push({ type: 'heal', target: 'hero', id: slot, x: s.heroX, amount: gain, bench: slot !== s.active });
+}
+
+/** 여울틀이 병사 대신 받는 몫을 떼어 내고 병사에게 남는 피해를 돌려준다. */
+function shareWithGuard(s: BattleState, u: Soldier, amount: number): number {
+  const g = s.guards.find((v) => s.tick < v.until && v.left > 0 && Math.abs(v.x - u.x) <= v.radiusM + EPS);
+  if (!g) return amount;
+  const taken = Math.min(g.left, Math.round(amount * g.share));
+  g.left -= taken;
+  const h = s.heroes[g.slot];
+  // 대기석에서 쓰러지지는 않는다. 버틸 수 없으면 보호가 끝난다.
+  const lost = Math.min(h.hp - 1, computeDamage(taken, 1, heroDefense(s, g.slot)));
+  h.hp -= Math.max(0, lost);
+  if (h.hp <= 1) g.left = 0;
+  return amount - taken;
 }
 
 function applyOne(s: BattleState, p: PendingDamage): void {
@@ -50,7 +89,7 @@ function applyOne(s: BattleState, p: PendingDamage): void {
       const id = p.ref.id;
       const u = s.soldiers.find((v) => v.id === id);
       if (!u || u.hp <= 0) return;
-      const { lost, absorbed } = absorb(s, u, p.amount);
+      const { lost, absorbed } = absorb(s, u, shareWithGuard(s, u, p.amount));
       record(lost);
       emit('soldier', u.id, u.x, lost, absorbed);
       return;
@@ -60,8 +99,10 @@ function applyOne(s: BattleState, p: PendingDamage): void {
       const e = s.enemies.find((v) => v.id === id);
       if (!e) return;
       // 같은 틱의 마무리 타격은 앞 타격으로 쓰러졌어도 그 자리에 표시한다.
-      e.hp = Math.max(0, e.hp - p.amount);
-      emit('enemy', e.id, e.x, p.amount);
+      const absorbed = Math.min(shieldOf(s, e), p.amount);
+      e.shield.amount -= absorbed;
+      e.hp = Math.max(0, e.hp - (p.amount - absorbed));
+      emit('enemy', e.id, e.x, p.amount - absorbed, absorbed);
       return;
     }
     case 'base': {

@@ -129,9 +129,9 @@ try {
     const ms = await pc.evaluate(async () => {
       const n = window.__nightfold.session;
       const s = n.state;
-      const enemy = (i) => ({ id: 5000 + i, kind: ['scout', 'block', 'rush', 'scout'][i % 4], x: 18 + (i % 20), hp: 1e6, maxHp: 1e6, def: 10, flying: false, attackReadyTick: 0, recoverUntil: 1e9, inkUntil: 1e9, slowUntil: 0, slowAmount: 0, heldBy: null });
+      const enemy = (i) => ({ id: 5000 + i, kind: ['scout', 'block', 'rush', 'scout'][i % 4], x: 18 + (i % 20), hp: 1e6, maxHp: 1e6, def: 10, shield: { amount: 0, until: 0 }, dir: -1, stunUntil: 0, defDown: 0, defDownUntil: 0, flying: false, attackReadyTick: 0, recoverUntil: 1e9, inkUntil: 1e9, slowUntil: 0, slowAmount: 0, heldBy: null });
       for (let i = 0; i < 40; i++) s.enemies.push(enemy(i));
-      for (let i = 0; i < 12; i++) s.soldiers.push({ id: 6000 + i, kind: ['shield', 'ranged', 'siege'][i % 3], x: 8 + i, hp: 1e6, maxHp: 1e6, shield: { amount: 0, until: 0 }, attackReadyTick: 0 });
+      for (let i = 0; i < 12; i++) s.soldiers.push({ id: 6000 + i, kind: ['shield', 'ranged', 'siege'][i % 3], x: 8 + i, hp: 1e6, maxHp: 1e6, shield: { amount: 0, until: 0 }, attackReadyTick: 0, nextShotBonus: 0, huskBurst: null });
       const advance = n.advance.bind(n);
       n.advance = (d) => [...advance(d), ...Array.from({ length: 8 }, (_, i) => ({ type: 'attack', by: 'soldier', id: 1, kind: 'siege', fromX: 6 + i, toX: 30 - i }))];
       const frames = [];

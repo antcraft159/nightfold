@@ -1,5 +1,5 @@
 import { grantShield } from './combat';
-import { type BattleState, type Enemy, EPS, type Slot } from './state';
+import { type BattleState, type Enemy, EPS, isMinion, type Slot } from './state';
 
 export type RelayBonus = 'fold' | 'patch';
 
@@ -17,7 +17,7 @@ export function foldTargets(s: BattleState, startX: number, endX: number): Enemy
   const lo = Math.min(startX, endX) - EPS;
   const hi = Math.max(startX, endX) + EPS;
   return s.enemies
-    .filter((e) => e.kind !== 'warden' && e.x >= lo && e.x <= hi)
+    .filter((e) => isMinion(e) && e.x >= lo && e.x <= hi)
     .sort((a, b) => {
       const d = Math.abs(a.x - endX) - Math.abs(b.x - endX);
       return Math.abs(d) > EPS ? d : a.id - b.id;

@@ -1,6 +1,8 @@
 import { ASSUMED, type MinionKind, type SpawnRule } from '../data/battleData';
 import { type BattleState, type Enemy, type EnemyKind, frontX } from './state';
 
+const FOREVER = Number.MAX_SAFE_INTEGER;
+
 const LAST_SPAWN_X = 99;
 
 function overlapsAlly(s: BattleState, x: number): boolean {
@@ -14,8 +16,10 @@ function clearSpawnX(s: BattleState, x: number): number {
   return x;
 }
 
+const wallHp = (s: BattleState) => (s.data.boss.pattern.type === 'seeds' ? s.data.boss.pattern.wallHp : 1);
+
 export function spawnEnemy(s: BattleState, kind: EnemyKind, x: number): Enemy {
-  const def = kind === 'warden' ? s.data.boss : s.data.enemies[kind];
+  const def = kind === 'wall' ? { hp: wallHp(s), def: 0, shield: 0 } : kind in s.data.enemies ? s.data.enemies[kind as MinionKind] : { ...s.data.boss, shield: 0 };
   const e: Enemy = {
     id: s.nextId++,
     kind,
@@ -23,7 +27,12 @@ export function spawnEnemy(s: BattleState, kind: EnemyKind, x: number): Enemy {
     hp: def.hp,
     maxHp: def.hp,
     def: def.def,
-    flying: false,
+    flying: kind === 'flyer',
+    shield: { amount: def.shield, until: FOREVER },
+    dir: -1,
+    stunUntil: 0,
+    defDown: 0,
+    defDownUntil: 0,
     attackReadyTick: s.tick,
     recoverUntil: 0,
     inkUntil: 0,
@@ -36,7 +45,14 @@ export function spawnEnemy(s: BattleState, kind: EnemyKind, x: number): Enemy {
 }
 
 function resolveSpawnX(s: BattleState, rule: SpawnRule): number {
-  return rule.kind === 'fixed' ? rule.x : Math.min(rule.max, frontX(s) + rule.offset);
+  switch (rule.kind) {
+    case 'fixed':
+      return rule.x;
+    case 'front':
+      return Math.min(rule.max, frontX(s) + rule.offset);
+    case 'rear':
+      return Math.max(rule.min, frontX(s) - rule.offset);
+  }
 }
 
 function spawnWave(s: BattleState, rule: SpawnRule, units: { kind: MinionKind; count: number }[]): void {
@@ -44,22 +60,24 @@ function spawnWave(s: BattleState, rule: SpawnRule, units: { kind: MinionKind; c
   for (const { kind, count } of units)
     for (let i = 0; i < count; i++) {
       x = clearSpawnX(s, x);
-      spawnEnemy(s, kind, x);
+      const e = spawnEnemy(s, kind, x);
+      if (rule.kind === 'rear') e.dir = 1;
       x = Math.min(LAST_SPAWN_X, x + ASSUMED.spawnGapM);
     }
-  s.events.push({ type: 'wave', units });
+  s.events.push({ type: 'wave', units, rear: rule.kind === 'rear' });
 }
 
 export function spawnBoss(s: BattleState): void {
   if (s.bossSpawned) return;
   s.bossSpawned = true;
-  const e = spawnEnemy(s, 'warden', clearSpawnX(s, s.data.boss.spawnX));
+  const e = spawnEnemy(s, s.data.boss.kind, clearSpawnX(s, s.data.boss.spawnX));
   s.boss = {
     enemyId: e.id,
-    slamNextTick: s.tick + s.data.boss.slam.intervalTicks,
+    slamNextTick: s.tick + s.data.boss.pattern.intervalTicks,
     slamLandTick: null,
     gauge: 0,
     stunnedUntil: null,
+    aimX: [],
   };
   s.events.push({ type: 'bossSpawn' });
 }
@@ -76,6 +94,12 @@ export function runDirector(s: BattleState): void {
       (s.active !== null && s.heroX >= boss.spawnWhenAllyCrossesM) || s.soldiers.some((u) => u.x >= boss.spawnWhenAllyCrossesM);
     if (crossed || s.tick >= boss.spawnAtTick) spawnBoss(s);
   }
+  for (const seed of s.seeds)
+    if (s.tick >= seed.growTick) {
+      spawnEnemy(s, 'wall', seed.x);
+      s.events.push({ type: 'sprout', x: seed.x });
+    }
+  s.seeds = s.seeds.filter((v) => s.tick < v.growTick);
   if (!s.beaconLit && s.soldiers.some((u) => u.x >= beacon.x)) {
     s.beaconLit = true;
     s.command = Math.min(command.cap, s.command + beacon.gain);
@@ -83,7 +107,7 @@ export function runDirector(s: BattleState): void {
   }
   if (!s.centerCaptured) {
     const inside = (u: { x: number }) => Math.abs(u.x - center.x) <= center.radiusM;
-    const holding = s.soldiers.some(inside) && !s.enemies.some(inside);
+    const holding = s.soldiers.some(inside) && !s.enemies.some((e) => e.kind !== 'wall' && inside(e));
     s.centerHeldTicks = holding ? s.centerHeldTicks + 1 : 0;
     if (s.centerHeldTicks >= center.holdTicks) {
       s.centerCaptured = true;

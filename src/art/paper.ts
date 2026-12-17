@@ -1,81 +1,15 @@
+import { CAMPAIGN_PARTS, type Theme } from './campaign';
+import { C, type Ctx, disc, line, type Part, type Pt, sheet } from './draw';
+
+export { C, type Part } from './draw';
+
 /** 모든 그림은 이 폴더의 코드가 그린다. 외부 그림 파일은 쓰지 않는다. */
-export const C = {
-  ink: '#142F37',
-  inkDeep: '#0C1F26',
-  inkSoft: '#2C4C55',
-  paper: '#FBF0DB',
-  paperDim: '#E6D6B8',
-  paperOld: '#C9B48D',
-  brass: '#D8A441',
-  teal: '#9BD6CD',
-  danger: '#E2583E',
-  copper: '#B8693C',
-  copperDark: '#7F4326',
-  cold: '#A9B7BC',
-  coldDark: '#5F7279',
-} as const;
-
-export type Ctx = CanvasRenderingContext2D;
-type Pt = readonly [number, number];
-
-function trace(g: Ctx, pts: readonly Pt[]): void {
-  g.beginPath();
-  pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
-  g.closePath();
-}
-
-/** 두께가 보이는 종이 조각: 아래로 밀린 단면, 앞면, 가는 외곽선. */
-export function sheet(g: Ctx, pts: readonly Pt[], fill: string, edge: string = C.paperOld, depth = 3): void {
-  g.save();
-  g.lineJoin = 'round';
-  g.translate(depth * 0.6, depth);
-  trace(g, pts);
-  g.fillStyle = edge;
-  g.fill();
-  g.restore();
-  trace(g, pts);
-  g.fillStyle = fill;
-  g.fill();
-  g.lineJoin = 'round';
-  g.lineWidth = 1.6;
-  g.strokeStyle = C.inkDeep;
-  g.stroke();
-}
-export function disc(g: Ctx, x: number, y: number, r: number, fill: string, stroke: string | null = C.inkDeep, w = 1.6): void {
-  g.beginPath();
-  g.arc(x, y, r, 0, Math.PI * 2);
-  g.fillStyle = fill;
-  g.fill();
-  if (stroke) {
-    g.lineWidth = w;
-    g.strokeStyle = stroke;
-    g.stroke();
-  }
-}
-export function line(g: Ctx, pts: readonly Pt[], color: string, w = 2): void {
-  g.beginPath();
-  pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
-  g.lineWidth = w;
-  g.lineCap = 'round';
-  g.lineJoin = 'round';
-  g.strokeStyle = color;
-  g.stroke();
-}
 const rect = (x: number, y: number, w: number, h: number): Pt[] => [
   [x, y],
   [x + w, y],
   [x + w, y + h],
   [x, y + h],
 ];
-
-/** 원점은 발밑 가운데. 왼쪽 위로 ox, oy 만큼 여유를 둔 캔버스에 그린다. */
-export interface Part {
-  w: number;
-  h: number;
-  ox: number;
-  oy: number;
-  draw: (g: Ctx) => void;
-}
 
 function gear(g: Ctx, r: number, teeth: number, fill: string): void {
   g.beginPath();
@@ -92,7 +26,7 @@ function gear(g: Ctx, r: number, teeth: number, fill: string): void {
   g.stroke();
 }
 
-export const PARTS = {
+const BASE_PARTS = {
   // ── 먹솔: 나무 손잡이를 등에 멘 낮은 오소리, 꼬리가 넓적한 먹솔
   meoksol: {
     w: 120, h: 80, ox: 60, oy: 74,
@@ -359,6 +293,7 @@ export const PARTS = {
   },
 } satisfies Record<string, Part>;
 
+export const PARTS = { ...BASE_PARTS, ...CAMPAIGN_PARTS };
 export type PartName = keyof typeof PARTS;
 
 export function renderPart(name: PartName, scale: number): HTMLCanvasElement {
@@ -373,23 +308,58 @@ export function renderPart(name: PartName, scale: number): HTMLCanvasElement {
   return c;
 }
 
+/** 부품이 움직이는 방식. act 는 기술·공격 때 0→1→0 으로 바뀐다. */
+export type Motion = 'sweep' | 'wheel' | 'clampL' | 'clampR' | 'sway' | 'swing' | 'lift' | 'flap' | 'open';
+export interface RigExtra {
+  part: PartName;
+  x: number;
+  y: number;
+  motion: Motion;
+  flip?: boolean;
+  behind?: boolean;
+}
+export interface Rig {
+  body: PartName;
+  extras: RigExtra[];
+  /** 초상 틀: 한 변 길이, 원점 x, 발 높이 */
+  frame?: readonly [number, number, number];
+}
+
 /** 몸통에 붙는 움직이는 부품. 좌표는 발밑 기준. */
-export const HERO_RIGS: readonly { body: PartName; extras: { part: PartName; x: number; y: number; flip?: boolean; behind?: boolean }[] }[] = [
-  { body: 'meoksol', extras: [{ part: 'meoksolTail', x: -34, y: -26, behind: true }] },
-  { body: 'topnibi', extras: [{ part: 'topnibiWheel', x: 0, y: -20 }] },
-  { body: 'dalgakson', extras: [{ part: 'dalgaksonClamp', x: -24, y: -54 }, { part: 'dalgaksonClamp', x: 24, y: -54, flip: true }] },
-];
+const RIGS: Record<string, Rig> = {
+  'NF-001-01': { body: 'meoksol', extras: [{ part: 'meoksolTail', x: -34, y: -26, motion: 'sweep', behind: true }], frame: [160, 96, 112] },
+  'NF-008-01': { body: 'topnibi', extras: [{ part: 'topnibiWheel', x: 0, y: -20, motion: 'wheel' }], frame: [124, 62, 110] },
+  'NF-015-01': { body: 'dalgakson', extras: [{ part: 'dalgaksonClamp', x: -24, y: -54, motion: 'clampL' }, { part: 'dalgaksonClamp', x: 24, y: -54, motion: 'clampR', flip: true }], frame: [124, 62, 110] },
+  'NF-022-01': { body: 'usandeung', extras: [{ part: 'usandeungFan', x: 0, y: -98, motion: 'open' }], frame: [150, 75, 144] },
+  'NF-029-01': { body: 'buksilgae', extras: [{ part: 'spool', x: -20, y: -70, motion: 'wheel' }, { part: 'spool', x: 12, y: -70, motion: 'wheel' }] },
+  'NF-036-01': { body: 'moseorijam', extras: [{ part: 'mothWing', x: -4, y: -52, motion: 'flap', behind: true }, { part: 'mothWing', x: 6, y: -52, motion: 'flap', flip: true, behind: true }] },
+  'NF-043-01': { body: 'saebyeokgong', extras: [{ part: 'flame', x: 7, y: -66, motion: 'lift' }] },
+  'NF-050-01': { body: 'ttakpyo', extras: [{ part: 'gateBar', x: -4, y: -40, motion: 'swing' }] },
+  'NF-057-01': { body: 'yeoulteul', extras: [{ part: 'sluice', x: -7, y: -48, motion: 'lift' }] },
+  'NF-064-01': { body: 'baramgwi', extras: [{ part: 'vane', x: 0, y: -50, motion: 'swing' }] },
+  'NF-071-01': { body: 'jaetnungeum', extras: [{ part: 'lizardTail', x: -34, y: -22, motion: 'sway', behind: true }], frame: [156, 90, 110] },
+  'NF-077-01': { body: 'jogaksum', extras: [{ part: 'paddle', x: 16, y: -46, motion: 'swing' }] },
+  'NF-083-01': { body: 'nalgeop', extras: [{ part: 'calendar', x: 48, y: -82, motion: 'sway' }], frame: [150, 62, 130] },
+  'NF-089-01': { body: 'seedvault', extras: [{ part: 'podLid', x: 0, y: -90, motion: 'lift' }], frame: [134, 67, 124] },
+  'NF-095-01': { body: 'blankmaster', extras: [{ part: 'paperStrip', x: -30, y: -84, motion: 'sway' }], frame: [140, 76, 132] },
+};
+export function rigOf(heroId: string): Rig {
+  const r = RIGS[heroId];
+  if (!r) throw new Error(`그림이 없는 대원입니다 (${heroId}).`);
+  return r;
+}
 
 /** 편성표와 교대 칸에 쓰는 초상. */
-export function heroPortrait(slot: number, size: number): HTMLCanvasElement {
+export function heroPortrait(heroId: string, size: number): HTMLCanvasElement {
   const c = document.createElement('canvas');
   const k = 2;
   c.width = c.height = size * k;
   const g = c.getContext('2d')!;
-  const rig = HERO_RIGS[slot]!;
-  const s = (size * k) / (slot === 0 ? 160 : 124);
+  const rig = rigOf(heroId);
+  const [view, cx, feet] = rig.frame ?? [130, 65, 118];
+  const s = (size * k) / view;
   g.scale(s, s);
-  g.translate(slot === 0 ? 96 : 62, slot === 0 ? 112 : 110);
+  g.translate(cx, feet);
   const draw = (name: PartName) => (PARTS[name] as Part).draw(g);
   const extras = (behind: boolean) => {
     for (const e of rig.extras.filter((v) => !!v.behind === behind)) {
@@ -430,15 +400,15 @@ function grain(g: Ctx, w: number, h: number, n: number, seed: number, alpha: num
   }
 }
 
-export function renderSky(w: number, h: number): HTMLCanvasElement {
+export function renderSky(w: number, h: number, t: Theme): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   const g = c.getContext('2d')!;
   const grad = g.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0, C.inkDeep);
-  grad.addColorStop(0.7, '#1E434D');
-  grad.addColorStop(1, '#3B666C');
+  grad.addColorStop(0, t.sky[0]);
+  grad.addColorStop(0.7, t.sky[1]);
+  grad.addColorStop(1, t.sky[2]);
   g.fillStyle = grad;
   g.fillRect(0, 0, w, h);
   // 귀퉁이가 접힌 네모 달
@@ -454,14 +424,14 @@ export function renderSky(w: number, h: number): HTMLCanvasElement {
 }
 
 /** 반복해서 이어 붙이는 종이집 거리. */
-export function renderHouses(w: number, h: number, seed: number, near: boolean): HTMLCanvasElement {
+export function renderHouses(w: number, h: number, seed: number, near: boolean, t: Theme): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   const g = c.getContext('2d')!;
   const r = rng(seed);
-  const wall = near ? '#2A515B' : '#234650';
-  const roof = near ? '#1B3C46' : '#1B3A44';
+  const [wall, roof] = near ? t.near : t.far;
+  if (near) for (const x of [180, 640, 1060]) t.motif(g, x, h);
   let x = 10;
   while (x < w - 70) {
     const bw = Math.min(w - x - 10, (near ? 90 : 62) + r() * 60);
@@ -483,7 +453,7 @@ export function renderHouses(w: number, h: number, seed: number, near: boolean):
         const lit = r();
         if (lit < 0.35) continue;
         g.globalAlpha = near ? 0.75 : 0.45;
-        g.fillStyle = lit > 0.72 ? '#F0C56C' : '#173740';
+        g.fillStyle = lit > 0.72 ? t.light : 'rgba(5,15,19,.4)';
         g.fillRect(wx, wy, 14, 18);
         if (lit > 0.72) {
           // 창 너머로 비치는 종이 뒷면의 글줄
@@ -498,16 +468,16 @@ export function renderHouses(w: number, h: number, seed: number, near: boolean):
   return c;
 }
 
-export function renderGround(w: number, h: number): HTMLCanvasElement {
+export function renderGround(w: number, h: number, t: Theme): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   const g = c.getContext('2d')!;
-  g.fillStyle = C.paperDim;
+  g.fillStyle = t.ground;
   g.fillRect(0, 0, w, h);
   g.fillStyle = C.paper;
   g.fillRect(0, 0, w, 7);
-  g.fillStyle = 'rgba(127,67,38,.16)';
+  g.fillStyle = t.stripe;
   for (let x = 0; x < w; x += 160) {
     g.beginPath();
     g.moveTo(x, 7);

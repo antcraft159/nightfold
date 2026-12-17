@@ -1,7 +1,8 @@
 import raw from '../../data/first-battle.json';
 
 export type SoldierKind = 'shield' | 'ranged' | 'siege';
-export type MinionKind = 'scout' | 'block' | 'gun' | 'rush';
+export type MinionKind = 'scout' | 'block' | 'gun' | 'rush' | 'flyer';
+export type BossKind = 'warden' | 'nalgeop' | 'seedvault' | 'blankmaster';
 
 export interface InkLaneSkill {
   kind: 'inkLane';
@@ -29,7 +30,27 @@ export interface PressSkill {
   damageScale: number;
   finisher: { baseExtraScale: number; inkMarkedExtraScale: number };
 }
-export type SkillDef = InkLaneSkill | DashSkill | PressSkill;
+interface SkillBase {
+  name: string;
+  cooldownTicks: number;
+}
+export type CampaignSkill = SkillBase &
+  (
+    | { kind: 'tent'; lengthM: number; lifeTicks: number; capacity: number; finisher: { healShare: number } }
+    | { kind: 'stitch'; targets: number; heal: number; finisher: { benchHealFraction: number } }
+    | { kind: 'snipe'; rangeM: number; damageScale: number; finisher: { delayTicks: number; radiusM: number; damageScale: number } }
+    | { kind: 'wick'; nextShotBonus: number; finisher: { command: number } }
+    | { kind: 'halt'; rangeM: number; targets: number; stunTicks: number; bossStagger: number; finisher: { defDown: number; durationTicks: number } }
+    | { kind: 'guard'; radiusM: number; lifeTicks: number; share: number; capacity: number; finisher: { defBonus: number } }
+    | { kind: 'leap'; rangeM: number; damageScale: number; landBehindM: number; finisher: { lureTicks: number; lureRadiusM: number } }
+    | { kind: 'ash'; rangeM: number; radiusM: number; lifeTicks: number; hitEveryTicks: number; damageScale: number; finisher: { inkMarkTicks: number } }
+    | { kind: 'pry'; rangeM: number; damageScale: number; stripShield: number; finisher: { shieldTicks: number } }
+    | { kind: 'delay'; rangeM: number; targets: number; delayTicks: number; finisher: { inkMarkTicks: number } }
+    | { kind: 'husk'; targets: number; shield: number; durationTicks: number; finisher: { radiusM: number; pushM: number } }
+    | { kind: 'types'; lengthM: number; count: number; gapTicks: number; damageScale: number; finisher: { slow: number; durationTicks: number } }
+  );
+export type SkillDef = InkLaneSkill | DashSkill | PressSkill | CampaignSkill;
+export type SkillKind = SkillDef['kind'];
 
 export interface HeroDef {
   id: string;
@@ -64,14 +85,28 @@ export interface MinionDef {
   atk: number;
   attackTicks: number;
   attackRangeM: number;
+  /** 나올 때부터 두르고 있는 보호막 */
+  shield: number;
 }
-export type SpawnRule = { kind: 'fixed'; x: number } | { kind: 'front'; offset: number; max: number };
+export type SpawnRule =
+  | { kind: 'fixed'; x: number }
+  | { kind: 'front'; offset: number; max: number }
+  /** 전선 뒤에서 나와 아군을 쫓아온다 */
+  | { kind: 'rear'; offset: number; min: number };
 export interface WaveDef {
   atTick: number;
   spawn: SpawnRule;
   units: { kind: MinionKind; count: number }[];
 }
+/** 적으로 싸울 때의 큰 기술. 영입 뒤 쓰는 기술은 heroes.ts 에 따로 있다. */
+export type BossPattern = { intervalTicks: number; warningTicks: number } & (
+  | { type: 'slam'; damage: number; radiusM: number }
+  | { type: 'calendar'; damage: number; widthM: number }
+  | { type: 'seeds'; count: number; gapM: number; sproutTicks: number; wallHp: number; commandGain: number }
+  | { type: 'plates'; damage: number; offsetM: number; radiusM: number }
+);
 export interface BossDef {
+  kind: BossKind;
   name: string;
   spawnX: number;
   spawnAtTick: number;
@@ -82,7 +117,7 @@ export interface BossDef {
   atk: number;
   attackTicks: number;
   attackRangeM: number;
-  slam: { intervalTicks: number; warningTicks: number; damage: number; radiusM: number };
+  pattern: BossPattern;
   stagger: {
     threshold: number;
     pressHitWhenMarkedDuringWindUp: number;
@@ -118,7 +153,8 @@ export interface BattleData {
 }
 
 const SOLDIER_KINDS: readonly SoldierKind[] = ['shield', 'ranged', 'siege'];
-const MINION_KINDS: readonly MinionKind[] = ['scout', 'block', 'gun', 'rush'];
+/** 첫 전투 JSON 에 있어야 하는 적. 공중 정찰병은 stages.ts 에서 더한다. */
+const FIRST_KINDS = ['scout', 'block', 'gun', 'rush'] as const;
 
 /** 경로를 기억하면서 JSON 값을 꺼내는 읽기 도구. 잘못된 값은 위치와 함께 거부한다. */
 class Reader {
@@ -213,14 +249,19 @@ function readSkill(r: Reader): SkillDef {
   }
 }
 
-function keyed<K extends string, T extends { id: K }>(items: T[], kinds: readonly K[], label: string): Record<K, T> {
+function keyed<K extends string, T extends { id: string }>(items: T[], kinds: readonly K[], label: string): Record<K, T> {
   const out = {} as Record<K, T>;
   for (const item of items) {
-    if (out[item.id]) throw new Error(`전투 데이터 오류: ${label} ID가 중복됩니다 (${item.id}).`);
-    out[item.id] = item;
+    if (out[item.id as K]) throw new Error(`전투 데이터 오류: ${label} ID가 중복됩니다 (${item.id}).`);
+    out[item.id as unknown as K] = item;
   }
   for (const k of kinds) if (!out[k]) throw new Error(`전투 데이터 오류: ${label} ${k} 항목이 없습니다.`);
   return out;
+}
+
+/** 공중 정찰병은 정찰병과 수치가 같고 날아다니는 점만 다르다. */
+function withFlyer(e: Record<(typeof FIRST_KINDS)[number], MinionDef>): Record<MinionKind, MinionDef> {
+  return { ...e, flyer: { ...e.scout, id: 'flyer', name: '공중 정찰병' } };
 }
 
 export function parseBattleData(input: unknown): BattleData {
@@ -249,7 +290,7 @@ export function parseBattleData(input: unknown): BattleData {
     atTick: Math.round(w.at('atSeconds').pos() * tps),
     spawn: w.at('spawnX').spawnRule(),
     units: w.at('units').entries().map(([kind, count]) => {
-      if (!(MINION_KINDS as readonly string[]).includes(kind)) throw new Error(`전투 데이터 오류: 없는 적입니다 (${kind}).`);
+      if (!(FIRST_KINDS as readonly string[]).includes(kind)) throw new Error(`전투 데이터 오류: 없는 적입니다 (${kind}).`);
       return { kind: kind as MinionKind, count: count.ticks() };
     }),
   }));
@@ -319,25 +360,28 @@ export function parseBattleData(input: unknown): BattleData {
       SOLDIER_KINDS,
       '병사',
     ),
-    enemies: keyed(
+    enemies: withFlyer(keyed(
       r.at('enemies').list().map((e): MinionDef => ({
         ...fighter(e),
-        id: e.at('id').oneOf(MINION_KINDS),
+        id: e.at('id').oneOf(FIRST_KINDS),
         def: e.at('def').num(),
         attackTicks: e.at('attackTicks').ticks(),
+        shield: 0,
       })),
-      MINION_KINDS,
+      FIRST_KINDS,
       '적',
-    ),
+    )),
     waves,
     boss: {
       ...fighter(boss),
+      kind: 'warden',
       def: boss.at('def').num(),
       spawnX: boss.at('spawnX').pos(),
       spawnAtTick: boss.at('spawnWhenAny').at('elapsedSeconds').pos() * tps,
       spawnWhenAllyCrossesM: boss.at('spawnWhenAny').at('allyCrossesM').pos(),
       attackTicks: boss.at('attackTicks').ticks(),
-      slam: {
+      pattern: {
+        type: 'slam',
         intervalTicks: slam.at('intervalTicks').ticks(),
         warningTicks: slam.at('warningTicks').ticks(),
         damage: slam.at('damage').pos(),
