@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:browser": "node tests/browser/run.mjs",
     "test:campaign": "node tests/browser/campaign.mjs",
+    "test:monkey": "node tests/browser/monkey.mjs",
     "test:regress": "node tests/browser/regress.mjs",
     "test:release": "npm run build && node tests/browser/release.mjs",
     "test:perf": "node tests/browser/perf.mjs",

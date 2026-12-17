@@ -179,7 +179,8 @@ export class App {
     if (width <= 0) return;
     // 아주 작은 화면은 버튼을 두 줄로 놓을 높이를 더 쓴다.
     const mini = width < 540 || w < 540;
-    const full = mini ? Math.floor(w) : width;
+    // 조작부 144px 를 뺀 높이에 전장이 들어가는 폭. 버튼이 들어갈 360px 아래로는 줄이지 않는다.
+    const full = mini ? Math.floor(Math.min(w, Math.max(360, ((h - 144) * 1280) / 476))) : width;
     run.stage.style.width = `${full}px`;
     run.stage.style.height = `${Math.floor(mini ? Math.min(h, (full * 9) / 16 + 60) : (width * 9) / 16)}px`;
     run.stage.classList.toggle('mini', mini);
@@ -207,6 +208,7 @@ export class App {
     }, opt);
 
     const downs = new Map<number, Element>();
+    let clickHold = 0;
     run.stage.addEventListener('pointerdown', (e) => {
       const t = e.target as Element;
       const act = t.closest<HTMLElement>('[data-act]')?.dataset.act as Action | undefined;
@@ -230,7 +232,8 @@ export class App {
       const act = (e.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act as Action | undefined;
       if (!act || e.detail !== 0 || !run.overlay.hidden) return;
       router().pointerDown(-1, act);
-      window.setTimeout(() => router().pointerEnd(-1), 300);
+      window.clearTimeout(clickHold);
+      clickHold = window.setTimeout(() => router().pointerEnd(-1), 300);
     }, opt);
     window.addEventListener('pointerup', end, opt);
     window.addEventListener('pointercancel', end, opt);

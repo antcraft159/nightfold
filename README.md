@@ -17,6 +17,7 @@ npm run dev        # http://localhost:5173
 | `npm run test` | 전투 규칙 단위 시험 (`data/test-cases.json` 18건 포함) |
 | `npm run test:browser` | 설치된 Chrome 으로 키보드·터치 시험. `-- webkit` 은 `npx playwright-core install webkit` 뒤에 쓴다 |
 | `npm run test:campaign` | 보상, 편성, 훈련, 저장·복구, 다른 탭 충돌, 작은 화면 시험. `-- webkit` 가능 |
+| `npm run test:regress` / `test:monkey` / `test:release` | 고친 버그의 회귀 / 화면 무작위 조작 / 공개할 빌드 시험 |
 | `npm run test:perf` | 자산 해제, 메모리, 느린 CPU 흉내 시험 |
 | `npm run build` / `npm run preview` | `dist/` 생성 / 로컬에서 확인 |
 
@@ -97,18 +98,24 @@ npm run dev        # http://localhost:5173
 
 | 시험 | 결과 |
 |---|---|
-| 단위 시험 | 75건 통과 |
-| Chrome, WebKit 전투 시험 | 25건, 15건 통과 |
-| Chrome, WebKit 진행 시험 | 30건씩 통과 |
-| 초기 3명, 훈련 없이 아홉 골목 | 자동 조작기가 모두 승리(82~142초). 판단 간격을 600ms 로 늦춰도 모두 승리 |
+| 단위 시험 (무작위 조작 180판 포함) | 128건 통과 |
+| `test:browser` 전투 | Chrome, WebKit 모두 통과. 병사 12·적 40·투사체 80에서 중앙값 약 16.7ms |
+| `test:campaign` 보상·편성·저장 | Chrome, WebKit 모두 통과 |
+| `test:regress` 점검에서 찾은 버그 | Chrome, WebKit 모두 통과 |
+| `test:monkey` 화면 무작위 조작 | Chrome, WebKit 에서 씨앗 11개 통과 |
+| `test:perf` 자산 해제와 저사양 | Chrome 통과. CPU 를 6배 늦춘 설정에서도 60화면 |
+| `test:release` 공개할 빌드 | Chrome, WebKit 모두 통과 |
+| 초기 3명, 훈련 없이 아홉 골목 | 자동 조작기가 모두 승리. 판단 간격을 600ms 로 늦춰도 모두 승리 |
 
-자동 조작기는 기지 피해 없이 이겼다. 사람에게 알맞은 난이도인지는 확인하지 못했다. 터치는 모두 에뮬레이션이다.
+자동 조작기는 기지 피해 없이 이겼다. 사람에게 알맞은 난이도인지는 확인하지 못했다. 터치와 느린 CPU 는 모두 흉내이며 실제 기기가 아니다.
 
 ## 확인하지 못한 것
 
-- 실제 휴대폰과 태블릿, Firefox, Edge
+- 실제 휴대폰과 태블릿, 실제 저가 기기, Firefox, Edge
+- 실제 화면 낭독기(VoiceOver, TalkBack)
 - 사람이 느끼는 난이도와 조작감
 - 배경 음악은 아직 없다
+- 상표 검색과 자료 이용 조건의 최종 검토
 
 ## 자료 출처
 

@@ -4,6 +4,14 @@ import { ask } from './dialog';
 
 type Update = (p: Progress) => Progress;
 
+/** 다른 탭의 기록에 얹었을 때 맞지 않는 변경은 건너뛴다. (예: 그 기록에 없는 대원의 편성) */
+function applySafely(p: Progress, update: Update): Progress {
+  try {
+    return parseProgress(update(p));
+  } catch {
+    return p;
+  }
+}
 const summary = (p: Progress) => `완료한 골목 ${p.cleared.length}곳, 대원 ${p.unlocked.length}명, 훈련점 ${p.points}점`;
 
 /** 진행 기록의 유일한 주인. 바꾸는 일은 모두 commit 을 거쳐 저장된다. */
@@ -18,6 +26,8 @@ export class ProgressKeeper {
   private unsaved: Update[] = [];
   /** 깨진 기록을 그대로 둔 채 둘러보는 중. 아무것도 저장하지 않는다. */
   private looking = false;
+  /** 기록을 통째로 바꾸는 중. 저장이 실패해도 성공할 때까지 덮어쓰기로 남는다. */
+  private replacing = false;
 
   async load(): Promise<void> {
     const r = await this.store.load();
@@ -51,11 +61,12 @@ export class ProgressKeeper {
     this.queue = this.queue.then(() => this.save());
     return this.queue;
   }
-  private async save(force = false): Promise<void> {
-    if (this.looking || (!force && this.unsaved.length === 0)) return;
+  private async save(): Promise<void> {
+    if (this.looking || (!this.replacing && this.unsaved.length === 0)) return;
     const count = this.unsaved.length;
-    const r = await this.store.save(this.progress, force);
+    const r = await this.store.save(this.progress, this.replacing);
     if (r.status === 'saved') {
+      this.replacing = false;
       this.unsaved.splice(0, count);
       this.progress = { ...this.progress, revision: r.progress.revision };
       this.temporary = false;
@@ -68,8 +79,9 @@ export class ProgressKeeper {
         true,
       );
       // 아직 저장하지 못한 변경을 하나도 빠뜨리지 않고 다시 얹는다.
-      if (merge) this.progress = this.unsaved.reduce((p, f) => f(p), r.other);
-      return this.save(!merge);
+      if (merge) this.progress = this.unsaved.reduce(applySafely, r.other);
+      this.replacing = !merge;
+      return this.save();
     }
     this.onChange();
   }
@@ -78,8 +90,9 @@ export class ProgressKeeper {
     await this.queue;
     this.looking = false;
     this.unsaved = [];
-    this.progress = p;
-    this.queue = this.save(true);
+    this.replacing = true;
+    this.progress = { ...p, revision: this.progress.revision }; // 저장 횟수는 파일이 아니라 이 브라우저의 것을 잇는다.
+    this.queue = this.save();
     await this.queue;
   }
   /** 기록을 통째로 바꾸기 전에, 다른 탭이 그사이 저장한 것이 있으면 알려 준다. */

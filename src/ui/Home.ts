@@ -132,7 +132,7 @@ export class Home {
     const row = el('div', 'presets');
     row.append(el('span', '', '추천 순서'));
     for (const v of ready) {
-      const b = button(v.name, 'small', () => void this.keeper.commit((q) => ({ ...q, party: v.party })));
+      const b = button(v.name, 'small', () => void this.keeper.commit((q) => (v.party.every((id) => q.unlocked.includes(id)) ? { ...q, party: v.party } : q)));
       b.title = v.party.map((id) => heroInfo(id).def.name).join(' → ');
       b.dataset.key = `preset-${v.name}`;
       b.setAttribute('aria-pressed', String(v.party.every((id, i) => p.party[i] === id)));
@@ -156,6 +156,7 @@ export class Home {
     const p = this.keeper.progress;
     this.query = this.role = '';
     const wrap = el('div', 'picker');
+    const faces = new Portraits(); // 뒤의 처음 화면이 다시 그려져도 창의 초상은 남는다.
     const picked = await new Promise<string | null>((done) => {
       const d = el('dialog', 'ask wide');
       let result: string | null = null;
@@ -169,7 +170,7 @@ export class Home {
           });
           const text = el('span');
           text.append(el('b', '', h.def.name), el('small', '', `${h.def.role}${at >= 0 ? `, 지금 ${at + 1}번` : ''}`), el('span', '', h.skill));
-          b.append(this.portraits.make(h.def.id, 56), text);
+          b.append(faces.make(h.def.id, 56), text);
           return b;
         },
       );
@@ -177,6 +178,7 @@ export class Home {
       wrap.classList.add('sheet');
       d.append(wrap);
       d.addEventListener('close', () => {
+        faces.release();
         d.remove();
         done(result);
       });

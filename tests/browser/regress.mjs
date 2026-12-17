@@ -101,6 +101,45 @@ try {
   check('저장하지 못했던 변경까지 모두 합친다', ['근접', '제어', '방어', '지원'].every((r) => t[r] === 1), JSON.stringify(t));
   await b.close();
 
+  // 맞지 않는 편성은 합칠 때 건너뛴다.
+  const everyone = [1, 2].reduce((p, k) => STAGES.reduce((q, st, i) => applyResult(q, { resultId: `e${k}${i}`, stageId: st.id, won: true, baseFraction: 1 }).progress, p), newProgress());
+  await give(a, everyone);
+  b = await open(ctx);
+  await give(a, newProgress());
+  await b.click('[data-key="preset-보스 약점"]');
+  await b.waitForSelector('dialog.ask');
+  await b.click('dialog.ask button.primary');
+  await idle(b);
+  await b.reload();
+  await b.waitForSelector('#start');
+  await b.waitForTimeout(250);
+  check('합친 기록은 언제나 다시 읽힌다', (await b.locator('dialog.ask').count()) === 0 && (await progress(b)).party[0] === 'NF-001-01');
+  await b.close();
+
+  // 저장이 실패한 가져오기는 회복한 뒤에도 가져온 기록으로 남는다.
+  await give(a, played(5));
+  await a.evaluate(() => {
+    const st = window.__nightfold.keeper.store;
+    st.real = st.save;
+    st.save = async () => ({ status: 'failed' });
+  });
+  await give(a, { ...played(2), points: 30, revision: 1e9 });
+  await a.evaluate(() => (window.__nightfold.keeper.store.save = window.__nightfold.keeper.store.real));
+  await a.click('[data-key=tab-train]');
+  await a.click('[data-key=train-근접]');
+  await idle(a);
+  const kept = await slot(a, 'current');
+  check('가져오기가 한 번 실패해도 옛 기록으로 돌아가지 않는다', kept.cleared.length === 2 && kept.points === 27 && kept.revision < 1000 && (await a.locator('dialog.ask').count()) === 0, `${kept.cleared.length}곳 ${kept.points}점`);
+
+  // 늦은 저장이 편성 창의 초상을 지우지 않는다.
+  await a.click('[data-key=tab-go]');
+  await a.click('[data-key=slot-0]');
+  await a.waitForTimeout(150);
+  await a.evaluate(() => window.__nightfold.home.render());
+  await a.waitForTimeout(150);
+  check('뒤에서 다시 그려도 편성 창의 초상이 남는다', await a.evaluate(() => [...document.querySelectorAll('.pick canvas')].every((v) => v.width > 0)));
+  await a.keyboard.press('Escape');
+
   // 둘러보기는 아무것도 저장하지 않는다.
   const good = await slot(a, 'previous');
   await slot(a, 'current', { broken: true });
@@ -150,6 +189,17 @@ try {
   await a.waitForTimeout(150);
   check('보조 기기의 click 으로 소환·교대·이동이 된다', c[0] === 1 && c[1] === 2 && c[2] > 6.2 && x1 === (await a.evaluate(() => window.__nightfold.session.state.heroX)), c.join(', '));
 
+  const walk = await a.evaluate(async () => {
+    const s = window.__nightfold.session.state;
+    const x0 = s.heroX;
+    const go = document.querySelector('[data-act=right]');
+    go.click();
+    await new Promise((ok) => setTimeout(ok, 220));
+    go.click();
+    await new Promise((ok) => setTimeout(ok, 500));
+    return s.heroX - x0;
+  });
+  check('click 이동을 이어 눌러도 끊기지 않는다', walk > 2.1, `${walk.toFixed(2)}m`);
   const downs = await a.evaluate(() => {
     const send = (type, act, pointerId) => document.querySelector(`[data-act=${act}]`).dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId, pointerType: 'touch' }));
     send('pointerdown', 'right', 11);
@@ -193,6 +243,47 @@ try {
   await a.waitForTimeout(200);
   await a.keyboard.press('Escape');
   check('가로로 돌리면 Esc 로 이어진다', await a.evaluate(() => !window.__nightfold.session.paused));
+  await ctx.close();
+
+  // 결과 창 위에 뜬 창을 닫아도 연타로 넘어가지 않는다.
+  ctx = await ctxOf();
+  a = await open(ctx);
+  await start(a);
+  b = await open(ctx);
+  await give(b, { ...newProgress(), points: 9 });
+  await b.close();
+  await a.bringToFront();
+  await a.evaluate(() => {
+    const n = window.__nightfold.session;
+    n.resume();
+    Object.assign(n.state, { cutterLocked: false, cutterHp: 1, bossSpawned: true, heroX: 98 });
+  });
+  await a.waitForSelector('.overlay:not([hidden]) .gains');
+  await a.waitForSelector('dialog.ask');
+  for (let i = 0; i < 6; i++) {
+    await a.keyboard.press('Space');
+    await a.waitForTimeout(120);
+  }
+  check('충돌 창을 닫은 뒤에도 결과 창이 남는다', (await a.locator('.overlay:not([hidden]) .gains').count()) === 1 && (await a.locator('dialog.ask').count()) === 0, await focused(a));
+  await ctx.close();
+
+  // 넓고 낮은 창
+  ctx = await ctxOf(1280, 800);
+  a = await open(ctx);
+  await start(a);
+  const cut = [];
+  for (const [w, h] of [[1000, 300], [844, 300], [667, 300], [900, 240], [427, 240]]) {
+    await a.setViewportSize({ width: w, height: h });
+    await a.waitForTimeout(150);
+    // 보스 머리(논리 높이 172)까지는 보여야 한다.
+    const top = await a.evaluate(() => {
+      const f = document.querySelector('.field').getBoundingClientRect();
+      const c = document.querySelector('.field canvas').getBoundingClientRect();
+      return ((f.top - c.top) / c.height) * 476;
+    });
+    if (top > 172) cut.push(`${w}×${h} 위로 ${top.toFixed(0)}`);
+  }
+  check('넓고 낮은 창에서도 보스와 체력이 보인다', cut.length === 0, cut.join(', '));
   await ctx.close();
 
   // ── 아주 작은 화면

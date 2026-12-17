@@ -30,7 +30,8 @@ export function ask<T>(title: string, body: (string | HTMLElement)[], choices: C
     d.addEventListener('close', () => {
       d.remove();
       // 전투의 결과·정지 창이 떠 있었다면 그 안으로 포커스를 돌려준다.
-      document.querySelector<HTMLElement>('.overlay:not([hidden]) button')?.focus({ preventScroll: true });
+      const back = (q: string) => document.querySelector<HTMLElement>(`.overlay:not([hidden]) ${q}`);
+      (back('h2[tabindex="-1"]') ?? back('button'))?.focus({ preventScroll: true });
       done(result);
     });
     document.body.append(d);

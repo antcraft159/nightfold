@@ -8,6 +8,8 @@ const RECRUIT_BASE_FRACTION = 0.5;
 /** 중복 지급을 막으려고 기억하는 최근 결과 수 */
 const REMEMBERED_RESULTS = 200;
 
+/** 기록에 담는 수의 상한. 이보다 크면 손상된 값으로 본다. */
+const MAX_COUNT = 1e9;
 export interface Progress {
   schemaVersion: number;
   /** 저장할 때마다 1씩 오른다. 다른 탭의 저장을 알아보는 데 쓴다. */
@@ -76,7 +78,7 @@ export function applyResult(p: Progress, r: BattleResult): { progress: Progress;
     progress: {
       ...p,
       results,
-      points: p.points + gain.points,
+      points: Math.min(MAX_COUNT, p.points + gain.points),
       cleared: first ? [...p.cleared, stage.id] : p.cleared,
       unlocked: [...p.unlocked, ...joined],
     },
@@ -108,7 +110,7 @@ export function parseProgress(raw: unknown): Progress {
   if (typeof v.schemaVersion !== 'number') return bad('버전이 없습니다.');
   if (v.schemaVersion > SCHEMA_VERSION) return bad('더 새로운 버전의 게임에서 만든 기록입니다.');
   if (v.schemaVersion !== SCHEMA_VERSION) return bad('지원하지 않는 버전입니다.');
-  const count = (x: unknown, name: string): number => (typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= 1e9 ? x : bad(`${name} 값이 잘못됐습니다.`));
+  const count = (x: unknown, name: string): number => (typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= MAX_COUNT ? x : bad(`${name} 값이 잘못됐습니다.`));
   const ids = (x: unknown, name: string, ok: (id: string) => boolean): string[] => {
     if (!Array.isArray(x) || !x.every((i): i is string => typeof i === 'string' && ok(i))) return bad(`${name}에 없는 항목이 있습니다.`);
     return new Set(x).size === x.length ? [...x] : bad(`${name}에 중복이 있습니다.`);
