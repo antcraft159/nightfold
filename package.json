@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:browser": "node tests/browser/run.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "deploy": "sh scripts/deploy.sh"
   },
   "dependencies": {
     "phaser": "^4.3.0"

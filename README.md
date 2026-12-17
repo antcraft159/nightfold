@@ -22,7 +22,7 @@ npm run dev        # http://localhost:5173
 
 ## 배포
 
-`main` 에 푸시하면 `.github/workflows/pages.yml` 이 시험과 빌드를 거쳐 GitHub Pages(https://antcraft159.github.io/nightfold/)에 올린다. 저장소 Settings → Pages → Source 가 GitHub Actions 여야 한다. `dist/` 만 공개하며 기획 원본은 올리지 않는다.
+`npm run deploy` 가 시험과 빌드를 거쳐 공개 저장소 `antcraft159/nightfold-play` 의 `gh-pages` 브랜치에 올리고, GitHub Pages 가 https://antcraft159.github.io/nightfold-play/ 로 보여 준다. `dist/` 만 공개하며 기획 원본과 소스는 이 비공개 저장소에만 둔다.
 
 ## 조작
 
