@@ -1,7 +1,8 @@
 import type { MinionKind } from '../data/battleData';
 import { craftScale, type Effect, EFFECTS as E, type Form, FORMS as F, craftRole } from '../data/crafts';
 import { grantShield, healHero, hitEnemy } from './combat';
-import { ahead, around, finish, front } from './jobs';
+import type { Extra, JobRole } from '../data/jobs';
+import { ahead, applyExtra, around, finish, front } from './jobs';
 import { addStagger, clampHeroX, inkEnemy } from './skills';
 import { type BattleState, type Enemy, EPS, isBoss, isMinion, shieldOf, type Slot } from './state';
 
@@ -126,7 +127,8 @@ function affect(s: BattleState, slot: Slot, effect: Effect, list: Enemy[], atk: 
 }
 
 /** 형태대로 적을 골라 때리고 → 효과를 남기고 → (세 번째면) 역할 마무리 */
-export function castCraft(s: BattleState, slot: Slot, form: Form, effect: Effect, atk: number, third: boolean): void {
+export function castCraft(s: BattleState, slot: Slot, skill: { form: Form; effect: Effect; role?: JobRole; extra?: Extra }, atk: number, third: boolean): void {
+  const { form, effect } = skill;
   const from = s.heroX;
   if (form === 'rush') s.heroX = clampHeroX(s, from + s.facing * F.rush.moveM);
   if (form === 'vault') s.heroX = clampHeroX(s, from + s.facing * F.vault.moveM);
@@ -137,5 +139,6 @@ export function castCraft(s: BattleState, slot: Slot, form: Form, effect: Effect
   affect(s, slot, effect, list, atk);
   if (form === 'whirl' || form === 'vault') s.events.push({ type: 'strike', x: s.heroX, radiusM: form === 'whirl' ? F.whirl.rangeM : F.vault.radiusM });
   else if (form !== 'rush' && form !== 'jab' && form !== 'rake') for (const e of list) s.events.push({ type: 'snipe', fromX: s.heroX, toX: e.x });
-  if (third) finish(s, slot, craftRole(form, effect), atk, list[0], from);
+  if (skill.extra) applyExtra(s, slot, skill.extra);
+  if (third) finish(s, slot, skill.role ?? craftRole(form, effect), atk, list[0], from);
 }

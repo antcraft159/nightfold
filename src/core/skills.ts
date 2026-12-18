@@ -222,7 +222,7 @@ function cast(s: BattleState, slot: Slot, skill: SkillDef, atk: number, third: b
       castJob(s, slot, skill.job, skill.extra, atk, third);
       return;
     case 'craft':
-      castCraft(s, slot, skill.form, skill.effect, atk, third);
+      castCraft(s, slot, skill, atk, third);
       return;
     case 'types': {
       // 활자 셋이 앞쪽 구간을 빈틈없이 나눠 덮는다.

@@ -286,7 +286,7 @@ export class BattleScene extends Phaser.Scene {
         this.heroAct = 0.45;
         {
           const sk = s.data.heroes[e.slot].skill;
-          const role = sk.kind === 'job' ? JOBS[sk.job].role : sk.kind === 'craft' ? craftRole(sk.form, sk.effect) : null;
+          const role = sk.kind === 'job' ? JOBS[sk.job].role : sk.kind === 'craft' ? (sk.role ?? craftRole(sk.form, sk.effect)) : null;
           play(role ? ROLE_CUE[role] : SKILL_CUE[e.kind]);
           if (role === '기동') for (let i = 0; i <= 5; i++) this.burst(e.fromX + (i / 5) * (e.toX - e.fromX), 20, COL.paper, 3);
         }

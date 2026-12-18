@@ -6,7 +6,8 @@ import { applyResult, newProgress, nextCrafts, parseProgress, type Progress } fr
 import { type BattleState, type Commands, createBattle, type EnemyKind, IDLE, isInked, isStunned, shieldOf, type Soldier } from '../../src/core/state';
 import { CRAFTS, craftRole, craftScale, type Effect, EFFECTS, type Form, FORMS } from '../../src/data/crafts';
 import { HEROES, heroInfo, STARTERS } from '../../src/data/heroes';
-import { ROLE_FINISH } from '../../src/data/jobs';
+import { JOBS, ROLE_FINISH } from '../../src/data/jobs';
+import { RECRUITS } from '../../src/data/recruits';
 import { buildBattle, type Party, STAGES } from '../../src/data/stages';
 
 const step = (s: BattleState, c: Partial<Commands> = {}) => stepBattle(s, { ...IDLE, ...c });
@@ -248,4 +249,42 @@ it('세 번째로 쓰면 역할 마무리가 이어진다', () => {
   s.chain = { slots: [0, 1], startX: s.heroX, lastTick: s.tick };
   use(s);
   expect(lost(e)).toBe(hit(c) + computeDamage(heroInfo(c.id).def.atk, ROLE_FINISH.근접.scale, 0));
+});
+
+describe('155명의 기술이 모두 다르다', () => {
+  /** 기술의 내용만 본 표식: 개별 대원은 종류, 합류 대원은 직업, 나머지는 형태와 효과 */
+  const sign = (h: (typeof HEROES)[number]) => {
+    const k = h.def.skill;
+    return k.kind === 'job' ? `job:${k.job}` : k.kind === 'craft' ? `craft:${k.form}:${k.effect}` : k.kind;
+  };
+  it('같은 내용의 기술을 쓰는 대원이 없다', () => {
+    const seen = new Map<string, string[]>();
+    for (const h of HEROES) seen.set(sign(h), [...(seen.get(sign(h)) ?? []), h.def.name]);
+    expect([...seen.values()].filter((v) => v.length > 1)).toEqual([]);
+    expect(new Set(HEROES.map((h) => h.skill)).size).toBe(HEROES.length);
+  });
+  it('직업이 겹치던 11명은 이름·역할·부가 효과는 그대로 두고 기술만 바꿨다', () => {
+    const changed = RECRUITS.filter((r) => r.craft);
+    expect(changed.length).toBe(11);
+    for (const r of changed) {
+      const twin = RECRUITS.find((v) => v.job === r.job && v !== r)!;
+      expect([twin.craft, heroInfo(twin.id).def.skill.kind]).toEqual([undefined, 'job']);
+      const k = heroInfo(r.id).def.skill;
+      expect(k.kind === 'craft' && [k.role, k.extra]).toEqual([JOBS[r.job].role, r.extra]);
+      expect(heroInfo(r.id).def.role).toBe(JOBS[r.job].role);
+    }
+    expect(RECRUITS.filter((r) => !r.craft).map((r) => r.job).sort()).toEqual(Object.keys(JOBS).sort());
+  });
+  it('바꾼 기술도 부가 효과와 원래 역할의 마무리를 낸다 (불화살 궁수)', () => {
+    const s = arena('NF-073-10');
+    const e = enemy(s, 38);
+    const r = RECRUITS.find((v) => v.id === 'NF-073-10')!;
+    const atk = heroInfo(r.id).def.atk;
+    s.chain = { slots: [0, 1], startX: s.heroX, lastTick: s.tick };
+    use(s);
+    // 멀리 쏘기 + 원거리 마무리(목표 주위 110%)
+    expect(lost(e)).toBe(computeDamage(atk, craftScale('far', 'burn'), 0) + computeDamage(atk, ROLE_FINISH.원거리.scale, 0));
+    for (let i = 0; i < 185; i++) step(s);
+    expect(lost(e)).toBe(computeDamage(atk, craftScale('far', 'burn'), 0) + computeDamage(atk, ROLE_FINISH.원거리.scale, 0) + 3 * computeDamage(atk, 0.25, 0));
+  });
 });

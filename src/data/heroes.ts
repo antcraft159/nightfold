@@ -148,10 +148,12 @@ const JOINED: readonly HeroInfo[] = RECRUITS.map((r) => {
   const fin = ROLE_FINISH[job.role];
   const cooldownTicks = { 방어: 720, 근접: 600, 기동: 540, 원거리: 660, 제어: 780, 지원: 840 }[job.role];
   return {
-    def: hero(r.id, r.name, job.role, { kind: 'job', name: r.skillName, cooldownTicks, job: r.job, extra: r.extra }),
+    def: hero(r.id, r.name, job.role, r.craft
+      ? { kind: 'craft', name: r.skillName, cooldownTicks, form: r.craft[0], effect: r.craft[1], role: job.role, extra: r.extra }
+      : { kind: 'job', name: r.skillName, cooldownTicks, job: r.job, extra: r.extra }),
     district: r.district,
     look: `${r.team} 표식을 단 종이 인형. ${job.look}`,
-    skill: `${job.text} ${extraText(r.extra)}`,
+    skill: `${r.craft ? craftText(...r.craft) : job.text} ${extraText(r.extra)}`,
     third: fin.text,
     hint: fin.hint,
     line: r.line,

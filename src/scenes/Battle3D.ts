@@ -921,7 +921,7 @@ class Battle3D {
       case 'skill': {
         this.heroAct = 0.45;
         const sk = s.data.heroes[e.slot].skill;
-        const role = sk.kind === 'job' ? JOBS[sk.job].role : sk.kind === 'craft' ? craftRole(sk.form, sk.effect) : null;
+        const role = sk.kind === 'job' ? JOBS[sk.job].role : sk.kind === 'craft' ? (sk.role ?? craftRole(sk.form, sk.effect)) : null;
         play(role ? ROLE_CUE[role] : SKILL_CUE[e.kind]);
         if (e.kind === 'press' || e.kind === 'pry') {
           this.ring(e.toX, 3, 0.35, C.copper);

@@ -23,10 +23,10 @@ export const EFFECTS = {
   edge: { mult: 1.25, role: null, word: '쇠', adj: '벼린', text: '다른 효과 없이 피해가 큽니다.', line: '꾸밈은 없어. 날만 세웠지.', color: '#C9D2D6' },
   frost: { mult: 0.85, role: '제어', slow: 0.4, ticks: 180, word: '서리', adj: '서리 낀', text: '맞은 적은 3초간 40% 느려집니다.', line: '발끝부터 차가워질걸.', color: '#BFE4F2' },
   doze: { mult: 0.7, role: '제어', stunTicks: 60, bossStagger: 15, word: '잠', adj: '재우는', text: '맞은 일반 적은 1초 멈춥니다. 보스가 맞으면 무력화 15를 쌓습니다.', line: '잠깐 눈 좀 붙여.', color: '#C7B8E8' },
-  ink: { mult: 0.85, role: '제어', ticks: 240, word: '먹', adj: '먹 묻힌', text: '맞은 적에게 4초간 먹표를 찍습니다.', line: '주소는 내가 찍어 둘게.', color: '#2B3A40' },
-  rust: { mult: 0.9, role: null, defDown: 8, ticks: 240, word: '녹', adj: '녹슨', text: '맞은 적의 방어력이 4초간 8 낮아집니다.', line: '단단한 것부터 녹이 슬어.', color: '#B8693C' },
-  crack: { mult: 0.8, role: '제어', bonus: 0.2, ticks: 180, word: '틈', adj: '틈 내는', text: '맞은 적은 3초간 피해를 20% 더 받습니다.', line: '금 간 데를 다 같이 두드려.', color: '#E66A4E' },
-  gust: { mult: 0.85, role: '제어', pushM: 2, word: '바람', adj: '바람 실은', text: '맞은 일반 적을 2m 밀어냅니다.', line: '거기 말고 저만치 가 있어.', color: '#D9F0E4' },
+  ink: { mult: 0.85, role: null, ticks: 240, word: '먹', adj: '먹 묻힌', text: '맞은 적에게 4초간 먹표를 찍습니다.', line: '주소는 내가 찍어 둘게.', color: '#2B3A40' },
+  rust: { mult: 0.95, role: null, defDown: 8, ticks: 240, word: '녹', adj: '녹슨', text: '맞은 적의 방어력이 4초간 8 낮아집니다.', line: '단단한 것부터 녹이 슬어.', color: '#B8693C' },
+  crack: { mult: 0.8, role: null, bonus: 0.2, ticks: 180, word: '틈', adj: '틈 내는', text: '맞은 적은 3초간 피해를 20% 더 받습니다.', line: '금 간 데를 다 같이 두드려.', color: '#E66A4E' },
+  gust: { mult: 0.95, role: null, pushM: 2, word: '바람', adj: '바람 실은', text: '맞은 일반 적을 2m 밀어냅니다.', line: '거기 말고 저만치 가 있어.', color: '#D9F0E4' },
   pull: { mult: 0.85, role: '제어', pullM: 2, word: '자석', adj: '당기는', text: '맞은 일반 적을 자신 쪽으로 2m 끌어옵니다.', line: '멀리 서 있지 말고 이리 와.', color: '#8E3F56' },
   burn: { mult: 0.7, role: null, hits: 3, everyTicks: 60, scale: 0.25, word: '불', adj: '불붙은', text: '맞은 적은 3초간 초당 25% 피해를 더 받습니다.', line: '불씨는 붙여 놓고 가는 거야.', color: '#FF9A4D' },
   strip: { mult: 0.95, role: null, strip: 150, word: '끌', adj: '벗기는', text: '때리기 전에 보호막을 150까지 뗍니다.', line: '겉껍질부터 벗기자.', color: '#D9A441' },
@@ -34,7 +34,7 @@ export const EFFECTS = {
   dew: { mult: 0.9, role: '지원', heal: 22, cap: 5, word: '이슬', adj: '이슬 맺힌', text: '맞힌 적 하나마다 자신을 22 회복합니다(다섯까지).', line: '한 방울씩 모으면 버틸 만해.', color: '#B5E39B' },
   drum: { mult: 0.85, role: '지원', gain: 3, cap: 4, word: '북', adj: '북 울리는', text: '맞힌 적 하나마다 지휘력 3을 얻습니다(넷까지).', line: '북소리에 맞춰 다음 병사를 불러.', color: '#FFD777' },
   flag: { mult: 0.8, role: '방어', tauntTicks: 120, shield: 60, shieldTicks: 240, word: '깃', adj: '깃 세운', text: '맞은 일반 적은 2초간 자신만 노리고, 자신은 4초간 보호막 60을 얻습니다.', line: '깃발 든 쪽을 봐. 나야.', color: '#C4553F' },
-  paste: { mult: 0.85, role: '방어', shield: 45, cap: 4, ticks: 240, word: '덧', adj: '덧대는', text: '맞힌 적 하나마다 가장 앞선 병사에게 4초간 보호막 45를 줍니다(넷까지).', line: '때린 만큼 앞줄에 덧대 줄게.', color: '#5E99A6' },
+  paste: { mult: 0.92, role: '방어', shield: 45, cap: 4, ticks: 240, word: '덧', adj: '덧대는', text: '맞힌 적 하나마다 가장 앞선 병사에게 4초간 보호막 45를 줍니다(넷까지).', line: '때린 만큼 앞줄에 덧대 줄게.', color: '#5E99A6' },
 } as const;
 export type Effect = keyof typeof EFFECTS;
 

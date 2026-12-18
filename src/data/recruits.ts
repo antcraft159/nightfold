@@ -1,3 +1,4 @@
+import type { Effect, Form } from './crafts';
 import type { Extra, ExtraKind, Job } from './jobs';
 
 export interface Recruit {
@@ -9,6 +10,8 @@ export interface Recruit {
   skillName: string;
   extra: Extra;
   line: string;
+  /** 같은 직업의 다른 대원과 기술이 겹치지 않도록 바꿔 준 기술(형태, 효과) */
+  craft?: readonly [Form, Effect];
 }
 type Row = readonly [id: string, name: string, district: string, team: string, job: Job, skillName: string, extra: ExtraKind, amount: number, line: string];
 
@@ -59,4 +62,25 @@ const ROWS: readonly Row[] = [
   ['NF-095-07', '제판 전령', '마지막인쇄소', '제판반', '전령', '제판 · 다시 출발', 'baseRepair', 32, '판이 다 짜였어. 다시 출발!'],
 ];
 
-export const RECRUITS: readonly Recruit[] = ROWS.map(([id, name, district, team, job, skillName, kind, amount, line]) => ({ id, name, district, team, job, skillName, extra: { kind, amount }, line }));
+/**
+ * 기획 명단에서는 직업이 같으면 기술도 같다. 같은 직업이 둘인 11쌍은 뒤에 넣은 쪽의 기술을
+ * 새 대원 100명이 쓰지 않은 형태·효과의 짝으로 바꿔 155명의 기술이 모두 다르게 했다.
+ * 이름, 기술 이름, 역할, 부가 효과는 명단 그대로이고 기술의 내용만 기획과 다르다.
+ */
+const VARIANT: Record<string, readonly [Form, Effect]> = {
+  'NF-044-03': ['whirl', 'gust'], // 탈꾼: 부채 바람으로 밀어낸다
+  'NF-066-08': ['rush', 'frost'], // 뱃사공: 지나간 물살이 발을 잡는다
+  'NF-073-10': ['far', 'burn'], // 궁수: 불화살
+  'NF-022-12': ['rake', 'ink'], // 인쇄공: 잉크를 훑어 먹표를 찍는다
+  'NF-085-09': ['chain', 'frost'], // 검표원: 첫눈이 줄줄이 번진다
+  'NF-079-01': ['chain', 'drum'], // 직조사: 북을 이어 던진다
+  'NF-097-09': ['cluster', 'flag'], // 종지기: 종소리로 무리의 눈길을 끈다
+  'NF-091-13': ['pick', 'ink'], // 필경사: 다친 적에게 표시해 둔다
+  'NF-050-07': ['vault', 'crack'], // 곡예사: 내려선 자리에 틈을 낸다
+  'NF-095-07': ['cluster', 'drum'], // 전령: 무리를 치고 다음 병사를 부른다
+  'NF-060-07': ['jab', 'paste'], // 목수: 찌르고 앞줄에 덧댄다
+};
+
+export const RECRUITS: readonly Recruit[] = ROWS.map(([id, name, district, team, job, skillName, kind, amount, line]) => ({
+  id, name, district, team, job, skillName, extra: { kind, amount }, line, ...(VARIANT[id] ? { craft: VARIANT[id] } : {}),
+}));

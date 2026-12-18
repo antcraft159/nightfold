@@ -227,7 +227,7 @@ function repairBase(s: BattleState, amount: number): void {
   s.events.push({ type: 'gain', what: 'base', x: s.data.base.x, amount: gain });
 }
 
-function applyExtra(s: BattleState, slot: Slot, e: Extra): void {
+export function applyExtra(s: BattleState, slot: Slot, e: Extra): void {
   const hero = s.heroes[slot];
   const byGap = (far: boolean): Soldier | undefined =>
     troops(s).sort((a, b) => (far ? -1 : 1) * (Math.abs(a.x - s.heroX) - Math.abs(b.x - s.heroX)) || a.id - b.id)[0];
