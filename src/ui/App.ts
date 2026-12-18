@@ -92,10 +92,23 @@ export class App {
     run.resize.observe(root);
     this.openOverlay([el('h2', '', '골목을 펴는 중'), button('처음으로', '', () => this.leaveBattle())]);
     try {
-      const { mountBattle } = await import('../scenes/BattleScene');
+      // 입체 전장이 기본이다. 그래픽 가속이 없거나 평면 화면을 골랐으면 평면으로 연다.
+      let mount3d: typeof import('../scenes/Battle3D').mountBattle3D | null = null;
+      if (!this.settings.flat) ({ mountBattle3D: mount3d } = await import('../scenes/Battle3D'));
       if (this.battle !== run) return;
+      if (mount3d) {
+        try {
+          run.view = mount3d(field, stage.clientWidth, this.sceneLink(run));
+        } catch {
+          field.replaceChildren();
+        }
+      }
+      if (!run.view) {
+        const { mountBattle } = await import('../scenes/BattleScene');
+        if (this.battle !== run) return;
+        run.view = mountBattle(field, stage.clientWidth, this.sceneLink(run));
+      }
       this.hookInput(run);
-      run.view = mountBattle(field, stage.clientWidth, this.sceneLink(run));
       this.begin(run);
     } catch (err) {
       if (this.battle !== run) return;
@@ -336,6 +349,10 @@ export class App {
         saveSettings(this.settings);
         this.layout();
       }),
+      this.toggle('평면 화면 (다음 전투부터)', this.settings.flat, (v) => {
+        this.settings.flat = v;
+        saveSettings(this.settings);
+      }),
     );
     this.openOverlay([
       el('h2', '', '잠시 멈춤'),
@@ -378,7 +395,7 @@ export class App {
       for (const id of [gain?.heroId, gain?.recruitId]) if (id) got.append(el('li', '', `${heroInfo(id).def.name} 합류`));
       if (gain) got.append(el('li', '', `훈련점 +${gain.points}`));
       if (gain?.openedStage) got.append(el('li', '', `새 골목 ${gain.openedStage} ${stageDef(gain.openedStage).name}`));
-      if (gain?.heroId && run.stageDef.recruitId) got.append(el('li', '', `${heroInfo(run.stageDef.recruitId).def.name} 영입 도전이 열렸습니다`));
+      if (gain?.openedStage !== undefined && gain?.heroId === run.stageDef.rewardHeroId && run.stageDef.recruitId) got.append(el('li', '', `${heroInfo(run.stageDef.recruitId).def.name} 영입 도전이 열렸습니다`));
       if (gain?.recruitMissed) got.append(el('li', '', '영입 실패: 기지 체력을 50% 이상 남겨야 합니다'));
       body.push(got);
     }

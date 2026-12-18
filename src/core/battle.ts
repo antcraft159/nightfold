@@ -3,7 +3,7 @@ import { applyPending } from './combat';
 import { runDirector } from './director';
 import { chainAlive } from './relay';
 import { clampHeroX, collectSeeds, expireFields, markOnLane, runFields, useSkill } from './skills';
-import { type BattleState, type Commands, isBoss, type Slot } from './state';
+import { type BattleState, type Commands, isBoss, type Slot, troops } from './state';
 import { enemyAttacks, heroAttack, moveUnits, soldierAttacks } from './units';
 
 /** 'ignored' 는 이미 서 있는 대원을 다시 고른 경우로, 교대 입력이 없던 것과 같다. */
@@ -26,7 +26,7 @@ export function trySwap(s: BattleState, slot: Slot): 'ok' | 'ignored' | 'rejecte
 export function trySummon(s: BattleState, kind: SoldierKind): boolean {
   const def = s.data.soldiers[kind];
   const reason =
-    s.soldiers.length >= s.data.command.soldierCap
+    troops(s).length >= s.data.command.soldierCap
       ? 'soldierCap'
       : s.tick < s.summonReadyTick[kind]
         ? 'summonCooldown'
@@ -102,7 +102,7 @@ function resolveDeaths(s: BattleState): void {
   }
   s.enemies = s.enemies.filter((e) => e.hp > 0);
   for (const u of s.soldiers) if (u.hp <= 0) s.events.push({ type: 'death', target: 'soldier', id: u.id, kind: u.kind, x: u.x });
-  s.soldiers = s.soldiers.filter((u) => u.hp > 0);
+  s.soldiers = s.soldiers.filter((u) => u.hp > 0 && (u.wallUntil === undefined || s.tick < u.wallUntil));
 
   if (s.active === null || s.heroes[s.active].hp > 0) return;
   const fallen = s.heroes[s.active];

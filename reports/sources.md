@@ -13,7 +13,8 @@
 | 배경 음악 | 없음 | 만들지 않음 | 해당 없음 |
 | 글꼴 | 기기 기본 글꼴 | 글꼴 파일을 배포하지 않음 | 확인함 |
 | 문구, 이름, 수치 | `docs`, `data` 의 기획 원본 | 사용자의 기획안 | 미검토 |
-| Phaser 4.3.0 (MIT) | npm `phaser` | 엔진. 고지문을 `licenses.md` 로 배포 | 확인함 |
+| three.js 0.187.0 (MIT) | npm `three` | 입체 전장. 고지문을 `licenses.md` 로 배포 | 확인함 |
+| Phaser 4.3.0 (MIT) | npm `phaser` | 평면 전장(예비). 고지문을 `licenses.md` 로 배포 | 확인함 |
 | Phaser 안에 묶인 코드 | `NOTICES.md` | eventemitter3(MIT), Earcut(ISC), Simplify.js(BSD-2), Matter.js(MIT) 등 | 부분 확인 |
 
 Phaser 안의 코드 가운데 eventemitter3, Earcut, Simplify.js 는 원문 고지를 파일에서 그대로 옮겼다. Matter.js, gl-matrix, base64-arraybuffer 는 원문 파일이 함께 들어 있지 않아 알려진 저작자 이름으로 적었으니 출시 전에 각 저장소의 LICENSE 와 맞춰 봐야 한다. 이 게임은 물리 엔진을 쓰지 않는다.

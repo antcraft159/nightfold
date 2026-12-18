@@ -5,7 +5,7 @@ import { grantShield, hitAlly } from '../../src/core/combat';
 import { spawnBoss, spawnEnemy } from '../../src/core/director';
 import { type BattleState, type Commands, createBattle, type EnemyKind, IDLE, isInked, shieldOf, type Soldier } from '../../src/core/state';
 import type { SoldierKind } from '../../src/data/battleData';
-import { HEROES, STARTERS } from '../../src/data/heroes';
+import { CORE_COUNT, HEROES, STARTERS } from '../../src/data/heroes';
 import { buildBattle, type Party } from '../../src/data/stages';
 
 const id = (name: string) => HEROES.find((h) => h.def.name === name)!.def.id;
@@ -45,7 +45,7 @@ const useThird = (s: BattleState) => {
 };
 
 it('개별 대원 15명의 ID, 이름, 역할, 기술 이름, 대기시간이 data/core.json 과 같다', () => {
-  const ours = HEROES.map((h) => [h.def.id, h.def.name, h.def.role, h.def.skill.name, h.def.skill.cooldownTicks / 60, h.district]);
+  const ours = HEROES.slice(0, CORE_COUNT).map((h) => [h.def.id, h.def.name, h.def.role, h.def.skill.name, h.def.skill.cooldownTicks / 60, h.district]);
   expect(ours).toEqual(core.map((c) => [c.id, c.name, c.role, c.skill, c.cooldownSeconds, c.district]));
 });
 

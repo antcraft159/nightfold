@@ -1,7 +1,7 @@
 import { heroPortrait } from '../art/paper';
 import { previewRelay } from '../core/relay';
 import type { BattleSession } from '../core/session';
-import { type BattleEvent, bossEnemy, isStaggered, type RejectReason, shieldOf, type Slot } from '../core/state';
+import { type BattleEvent, bossEnemy, isStaggered, type RejectReason, shieldOf, type Slot, troops as realTroops } from '../core/state';
 import type { BattleData, BossPattern, SoldierKind } from '../data/battleData';
 import { heroInfo } from '../data/heroes';
 import type { Action } from '../input/InputRouter';
@@ -257,8 +257,8 @@ export class Hud {
       const wait = sec(s.summonReadyTick[k] - s.tick);
       const short = d.cost - s.command;
       setVar(v.btn, '--cd', (wait * 60) / d.cooldownTicks);
-      setText(v.note, s.soldiers.length >= s.data.command.soldierCap ? '정원 12' : wait > 0 ? `${Math.ceil(wait)}초` : short > 0 ? `${short} 부족` : `지휘 ${d.cost}`);
-      v.btn.classList.toggle('off', wait > 0 || short > 0 || s.soldiers.length >= s.data.command.soldierCap);
+      setText(v.note, realTroops(s).length >= s.data.command.soldierCap ? '정원 12' : wait > 0 ? `${Math.ceil(wait)}초` : short > 0 ? `${short} 부족` : `지휘 ${d.cost}`);
+      v.btn.classList.toggle('off', wait > 0 || short > 0 || realTroops(s).length >= s.data.command.soldierCap);
     }
   }
 }

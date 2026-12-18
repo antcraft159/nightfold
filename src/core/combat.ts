@@ -1,19 +1,23 @@
-import { type BattleState, type DamageSource, type Enemy, EPS, isBoss, isStaggered, type PendingDamage, type Shield, shieldOf, type Slot, type Soldier, type TargetRef } from './state';
+import { type BattleState, type DamageSource, type Enemy, EPS, isBoss, isStaggered, type PendingDamage, type Shield, shieldOf, type Slot, type Soldier, type TargetRef, troops } from './state';
 
 /** 공격력 × 배율 × 100 ÷ (100 + 방어력) × 받는 피해 배율. 타격마다 마지막에 반올림한다. */
 export function computeDamage(atk: number, scale: number, def: number, takenMult = 1): number {
   return Math.round((atk * scale * 100 * takenMult) / (100 + Math.max(0, def)) + 1e-9);
 }
 
+/** 취약 효과가 겹치면 가장 높은 하나만 적용한다 (설계서 4장). */
 export function takenMultOf(s: BattleState, e: Enemy): number {
-  return isBoss(e) && isStaggered(s) ? s.data.boss.stagger.damageTakenMult : 1;
+  const stagger = isBoss(e) && isStaggered(s) ? s.data.boss.stagger.damageTakenMult : 1;
+  return Math.max(stagger, s.tick < e.vulnUntil ? 1 + e.vulnBonus : 1);
 }
 
 export const defOf = (s: BattleState, e: Enemy): number => Math.max(0, e.def - (s.tick < e.defDownUntil ? e.defDown : 0));
 
 /** 여울틀이 피해를 대신 받는 동안의 추가 방어력까지 더한다. */
 export function heroDefense(s: BattleState, slot: Slot): number {
-  return s.guards.reduce((d, g) => (g.slot === slot && s.tick < g.until ? Math.max(d, s.data.heroes[slot].def + g.defBonus) : d), s.data.heroes[slot].def);
+  const up = s.heroes[slot].defUp;
+  const base = s.data.heroes[slot].def + (s.tick < up.until ? up.amount : 0);
+  return s.guards.reduce((d, g) => (g.slot === slot && s.tick < g.until ? Math.max(d, base + g.defBonus) : d), base);
 }
 
 export function hitEnemy(s: BattleState, e: Enemy, atk: number, scale: number, heavy = false): void {
@@ -44,7 +48,7 @@ function absorb(s: BattleState, u: { hp: number; shield: Shield }, amount: numbe
 
 const missing = (u: Soldier) => u.maxHp - u.hp;
 /** 잃은 체력이 많은 순, 같으면 먼저 생성된 순 */
-export const mostHurt = (s: BattleState): Soldier[] => s.soldiers.filter((u) => missing(u) > 0).sort((a, b) => missing(b) - missing(a) || a.id - b.id);
+export const mostHurt = (s: BattleState): Soldier[] => troops(s).filter((u) => missing(u) > 0).sort((a, b) => missing(b) - missing(a) || a.id - b.id);
 
 export function healSoldier(s: BattleState, u: Soldier, amount: number): void {
   const gain = Math.min(missing(u), Math.round(amount));

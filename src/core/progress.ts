@@ -52,6 +52,10 @@ export function isStageOpen(p: Progress, stageId: string): boolean {
   return i === 0 || (i > 0 && p.cleared.includes(STAGES[i - 1]!.id));
 }
 /** 장 마지막 전투를 이긴 뒤, 아직 보스를 영입하지 않았을 때 */
+/** 이 골목을 다시 이기면 합류할 다음 대원 */
+export function nextJoin(p: Progress, stageId: string): string | null {
+  return stageDef(stageId).joinIds.find((id) => !p.unlocked.includes(id)) ?? null;
+}
 export function isRecruitOpen(p: Progress, stageId: string): boolean {
   const r = stageDef(stageId).recruitId;
   return r !== undefined && p.cleared.includes(stageId) && !p.unlocked.includes(r);
@@ -69,9 +73,12 @@ export function applyResult(p: Progress, r: BattleResult): { progress: Progress;
   if (first) {
     gain.heroId = stage.rewardHeroId;
     gain.openedStage = STAGES[STAGES.indexOf(stage) + 1]?.id ?? null;
-  } else if (isRecruitOpen(p, stage.id)) {
-    if (r.baseFraction >= RECRUIT_BASE_FRACTION) gain.recruitId = stage.recruitId!;
-    else gain.recruitMissed = true;
+  } else {
+    gain.heroId = nextJoin(p, stage.id);
+    if (isRecruitOpen(p, stage.id)) {
+      if (r.baseFraction >= RECRUIT_BASE_FRACTION) gain.recruitId = stage.recruitId!;
+      else gain.recruitMissed = true;
+    }
   }
   const joined = [gain.heroId, gain.recruitId].filter((id): id is string => id !== null && !p.unlocked.includes(id));
   return {
@@ -120,7 +127,7 @@ export function parseProgress(raw: unknown): Progress {
   const unlocked = ids(v.unlocked, '보유 대원', isHeroId);
   for (const id of STARTERS) if (!unlocked.includes(id)) bad('처음 세 대원이 없습니다.');
   for (const id of unlocked)
-    if (!STARTERS.includes(id) && !STAGES.some((s) => cleared.includes(s.id) && (s.rewardHeroId === id || s.recruitId === id)))
+    if (!STARTERS.includes(id) && !STAGES.some((s) => cleared.includes(s.id) && (s.rewardHeroId === id || s.recruitId === id || s.joinIds.includes(id))))
       bad(`${heroInfo(id).def.name}을(를) 얻은 기록이 없습니다.`);
   for (const s of STAGES) if (cleared.includes(s.id) && !unlocked.includes(s.rewardHeroId)) bad('전투 보상이 빠져 있습니다.');
   const party = ids(v.party, '편성', (id) => unlocked.includes(id));

@@ -1,12 +1,14 @@
 import Phaser from 'phaser';
 import { THEMES } from '../art/campaign';
-import { C, type Motion, PARTS, type Part, type PartName, renderGround, renderHouses, renderPart, renderSky, type Rig, rigOf } from '../art/paper';
+import { C, type Motion, partOf, PARTS, type PartName, renderGround, renderHouses, renderPart, renderSky, type Rig, rigOf } from '../art/paper';
 import type { Cue, Sound } from '../audio/Sound';
 import { previewRelay } from '../core/relay';
 import type { BattleSession } from '../core/session';
 import { bossDanger, type BattleEvent, type BattleState, type Enemy, isBoss, isInked, isStaggered, isStunned, shieldOf, type Slot, type Soldier } from '../core/state';
-import { ASSUMED, type BossKind, type SkillKind } from '../data/battleData';
+import { ASSUMED, type BossKind } from '../data/battleData';
 import { HEROES } from '../data/heroes';
+import { AURA_TEXT, ROLE_CUE, SKILL_CUE } from './cues';
+import { JOBS } from '../data/jobs';
 
 export const FIELD_W = 1280;
 export const FIELD_H = 476;
@@ -39,10 +41,6 @@ export interface SceneLink {
   onFrame: (events: BattleEvent[]) => void;
 }
 
-const SKILL_CUE: Record<SkillKind, Cue> = {
-  inkLane: 'ruler', dash: 'dash', press: 'press', tent: 'cloth', stitch: 'cloth', snipe: 'snap', wick: 'chime', halt: 'snap',
-  guard: 'cloth', leap: 'dash', ash: 'cloth', pry: 'press', delay: 'ruler', husk: 'chime', types: 'ruler',
-};
 /** 보스는 영입 뒤의 대원과 같은 인물이다. 크게 그려 쓴다. */
 const bossHeroId = (kind: BossKind): string | undefined => HEROES.find((h) => h.recruitOf === kind)?.def.id;
 const BOSS_SCALE = 1.75;
@@ -200,7 +198,7 @@ export class BattleScene extends Phaser.Scene {
       }
   }
   private partImage(name: PartName, x: number, y: number, flip = false): Phaser.GameObjects.Image {
-    const p: Part = PARTS[name];
+    const p = partOf(name);
     if (!this.textures.exists(name)) this.textures.addCanvas(name, renderPart(name, TEX));
     this.idle.delete(name);
     return this.add.image(x, y, name).setOrigin(p.ox / p.w, p.oy / p.h).setScale(flip ? -1 / TEX : 1 / TEX, 1 / TEX);
@@ -285,7 +283,12 @@ export class BattleScene extends Phaser.Scene {
         break;
       case 'skill':
         this.heroAct = 0.45;
-        play(SKILL_CUE[e.kind]);
+        {
+          const sk = s.data.heroes[e.slot].skill;
+          const role = sk.kind === 'job' ? JOBS[sk.job].role : null;
+          play(role ? ROLE_CUE[role] : SKILL_CUE[e.kind]);
+          if (role === '기동') for (let i = 0; i <= 5; i++) this.burst(e.fromX + (i / 5) * (e.toX - e.fromX), 20, COL.paper, 3);
+        }
         if (e.kind === 'press' || e.kind === 'pry') {
           this.rings.push({ x: e.toX, r: 3, life: 0.35, max: 0.35, color: COL.copper });
           this.shake(0.12);
@@ -339,6 +342,14 @@ export class BattleScene extends Phaser.Scene {
       case 'seedTaken':
         play('chime');
         this.floatText(e.x, 60, `지휘력 +${e.gain}`, '#FFD777', 18);
+        break;
+      case 'gain':
+        play('chime');
+        this.floatText(e.x, e.what === 'base' ? 150 : 60, e.what === 'base' ? `수선국 +${e.amount}` : `지휘력 +${e.amount}`, e.what === 'base' ? '#B5E39B' : '#FFD777', 18);
+        break;
+      case 'aura':
+        this.rings.push({ x: e.x, r: 1.5, life: 0.4, max: 0.4, color: e.what === 'taunt' || e.what === 'vuln' ? COL.danger : COL.teal });
+        if (e.what !== 'taunt' && e.what !== 'vuln') this.floatText(e.x, 128, AURA_TEXT[e.what], C.teal, 18);
         break;
       case 'sprout':
         play('cloth');
@@ -640,7 +651,7 @@ export class BattleScene extends Phaser.Scene {
       .setPosition((x0 + x1) / 2, 434);
   }
 
-  private unitView(id: number, kind: Enemy['kind'] | Soldier['kind']): UnitView {
+  private unitView(id: number, kind: Enemy['kind'] | Soldier['kind'] | 'beam'): UnitView {
     let v = this.units.get(id);
     if (!v) {
       const heroId = bossHeroId(kind as BossKind);
@@ -697,8 +708,9 @@ export class BattleScene extends Phaser.Scene {
       }
   }
   private drawSoldier(s: BattleState, u: Soldier, dt: number): void {
-    const v = this.unitView(u.id, u.kind);
-    this.place(v, u.x, dt, 1, spread(u.id));
+    const wall = u.wallUntil !== undefined;
+    const v = this.unitView(u.id, wall ? 'beam' : u.kind);
+    this.place(v, u.x, dt, 1, wall ? 0 : spread(u.id));
     const sh = shieldOf(s, u);
     if (u.hp < u.maxHp || sh > 0) this.bar(v.x, v.y - 78, 40, u.hp / u.maxHp, COL.teal, sh / 180);
   }
@@ -726,6 +738,8 @@ export class BattleScene extends Phaser.Scene {
     if (!boss) this.bar(v.x, top, 42, e.hp / e.maxHp, COL.danger, shieldOf(s, e) / 200);
     const g = this.over;
     if (isStunned(s, e)) g.fillStyle(COL.paper, 1).fillRect(v.x - 8, top + 12, 5, 14).fillRect(v.x + 3, top + 12, 5, 14);
+    if (s.tick < e.vulnUntil) g.lineStyle(2, COL.danger, 0.9).strokeRect(v.x - 24, top - 4, 48, 13);
+    if (s.tick < e.tauntUntil) g.fillStyle(COL.danger, 1).fillTriangle(v.x - 36, top - 2, v.x - 24, top - 2, v.x - 30, top + 9);
     if (s.tick < e.defDownUntil) g.fillStyle(COL.brass, 1).fillTriangle(v.x + 24, top - 2, v.x + 36, top - 2, v.x + 30, top + 9);
     if (isInked(s, e)) {
       // 머리 위 주소표와 남은 시간

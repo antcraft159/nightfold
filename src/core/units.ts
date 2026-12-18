@@ -1,6 +1,6 @@
 import { ASSUMED, type MinionKind } from '../data/battleData';
 import { computeDamage, hitAlly, hitEnemy } from './combat';
-import { type BattleState, bossDanger, type Decoy, type Enemy, EPS, isBoss, isMinion, isStaggered, isStunned, type Soldier, type TargetRef } from './state';
+import { type BattleState, bossDanger, type Decoy, type Enemy, EPS, isBoss, isMinion, isStaggered, isStunned, isTaunted, type Soldier, type TargetRef } from './state';
 
 interface AllyTarget {
   ref: TargetRef;
@@ -61,11 +61,11 @@ function assignHolds(s: BattleState): void {
     return true;
   };
   for (const e of s.enemies) {
-    const u = e.heldBy === null ? undefined : shields.get(e.heldBy);
+    const u = e.heldBy === null || isTaunted(s, e) ? undefined : shields.get(e.heldBy);
     if (!u || !take(e, u)) e.heldBy = null;
   }
   for (const e of s.enemies) {
-    if (e.heldBy !== null || !isHoldable(e)) continue;
+    if (e.heldBy !== null || !isHoldable(e) || isTaunted(s, e)) continue;
     for (const t of alliesInRange(s, e.x, rangeOf(s, e))) {
       const u = t.ref.t === 'soldier' ? shields.get(t.ref.id) : undefined;
       if (u && take(e, u)) break;
@@ -74,6 +74,8 @@ function assignHolds(s: BattleState): void {
 }
 
 function enemyTarget(s: BattleState, e: Enemy): AllyTarget | undefined {
+  // 도발된 적은 서 있는 대원만 본다.
+  if (isTaunted(s, e)) return alliesInRange(s, e.x, rangeOf(s, e)).find((t) => t.ref.t === 'hero');
   return alliesInRange(s, e.x, rangeOf(s, e)).find((t) => {
     if (t.ref.t !== 'soldier') return true;
     const id = t.ref.id;
@@ -89,7 +91,7 @@ export function moveUnits(s: BattleState): void {
   const dt = 1 / s.data.ticksPerSecond;
   for (const u of s.soldiers) {
     const def = s.data.soldiers[u.kind];
-    if (nearestEnemy(s, u.x, def.attackRangeM, aimOf(u))) continue;
+    if (u.wallUntil !== undefined || nearestEnemy(s, u.x, def.attackRangeM, aimOf(u))) continue;
     const bonus = s.speedLanes.reduce((b, l) => (u.x >= l.from - EPS && u.x <= l.to + EPS ? Math.max(b, l.bonus) : b), 0);
     u.x = Math.min(s.data.cutter.x - def.attackRangeM, u.x + def.speedMps * (1 + bonus) * dt);
   }
@@ -99,6 +101,11 @@ export function moveUnits(s: BattleState): void {
     if (isBoss(e) && (isStaggered(s) || s.boss?.slamLandTick != null)) continue;
     const zone = s.slowZones.reduce((m, z) => (e.x >= z.from - EPS && e.x <= z.to + EPS ? Math.max(m, z.amount) : m), 0);
     const pace = statsOf(s, e).speedMps * (1 - Math.max(zone, s.tick < e.slowUntil ? e.slowAmount : 0)) * dt;
+    if (isTaunted(s, e)) {
+      const gap = s.heroX - e.x;
+      if (Math.abs(gap) > rangeOf(s, e) + EPS) e.x += Math.sign(gap) * Math.min(Math.abs(gap), pace);
+      continue;
+    }
     const lure = lureFor(s, e);
     if (lure) {
       const gap = lure.x - e.x;
@@ -122,13 +129,19 @@ export function heroAttack(s: BattleState): void {
   else if (!s.cutterLocked && s.data.cutter.x - s.heroX <= def.attackRangeM + EPS)
     s.pending.push({ ref: { t: 'cutter' }, amount: computeDamage(def.atk, 1, 0), source: 'ally', heavy: false });
   else return;
+  if (hero.nextHitBonus > 0) {
+    // 부가 효과의 추가 피해는 적힌 값 그대로 들어간다.
+    s.pending.push({ ref: e ? { t: 'enemy', id: e.id } : { t: 'cutter' }, amount: hero.nextHitBonus, source: 'ally', heavy: false });
+    hero.nextHitBonus = 0;
+  }
   hero.attackReadyTick = s.tick + def.basicAttackTicks;
   s.events.push({ type: 'attack', by: 'hero', id: s.active, kind: def.id, fromX: s.heroX, toX: e ? e.x : s.data.cutter.x });
 }
 
 export function soldierAttacks(s: BattleState): void {
+  const haste = s.tick < s.haste.until ? s.haste.bonus : 0;
   for (const u of s.soldiers) {
-    if (s.tick < u.attackReadyTick) continue;
+    if (u.wallUntil !== undefined || s.tick < u.attackReadyTick) continue;
     const def = s.data.soldiers[u.kind];
     const e = nearestEnemy(s, u.x, def.attackRangeM, aimOf(u));
     const boost = 1 + u.nextShotBonus;
@@ -138,7 +151,7 @@ export function soldierAttacks(s: BattleState): void {
       s.pending.push({ ref: { t: 'cutter' }, amount: computeDamage(def.atk, scale * boost, 0), source: 'ally', heavy: u.kind === 'siege' });
     } else continue;
     u.nextShotBonus = 0;
-    u.attackReadyTick = s.tick + def.attackTicks;
+    u.attackReadyTick = s.tick + Math.round(def.attackTicks / (1 + haste));
     s.events.push({ type: 'attack', by: 'soldier', id: u.id, kind: u.kind, fromX: u.x, toX: e ? e.x : s.data.cutter.x });
   }
 }
@@ -146,6 +159,11 @@ export function soldierAttacks(s: BattleState): void {
 function landShells(s: BattleState): void {
   for (const shell of s.shells) {
     if (s.tick < shell.landTick) continue;
+    if (s.tick < s.intercept.until && s.intercept.left > 0) {
+      s.intercept.left--;
+      s.events.push({ type: 'tentBlock', x: shell.x, amount: shell.atk });
+      continue;
+    }
     // 한 발은 설계 수치대로 한 명에게만 들어간다. 착탄점에서 가장 가까운 아군이 맞는다.
     let atk = shell.atk;
     for (const tent of s.tents) {
@@ -156,7 +174,7 @@ function landShells(s: BattleState): void {
       atk -= blocked;
       s.events.push({ type: 'tentBlock', x: shell.x, amount: blocked });
     }
-    const t = alliesInRange(s, shell.x, ASSUMED.shellRadiusM)[0];
+    const t = alliesInRange(s, shell.x, ASSUMED.shellRadiusM).find((v) => v.ref.t !== 'hero' || s.tick >= s.evadeUntil);
     if (t && atk > 0) hitAlly(s, t.ref, atk, 'gun');
     s.events.push({ type: 'shellLand', x: shell.x });
   }
@@ -172,7 +190,7 @@ function postponed(s: BattleState, e: Enemy): boolean {
 }
 
 function minionAttack(s: BattleState, e: Enemy): void {
-  if (!isMinion(e) || s.tick < e.attackReadyTick || s.tick < e.recoverUntil || isStunned(s, e) || lureFor(s, e)) return;
+  if (!isMinion(e) || s.tick < e.attackReadyTick || s.tick < e.recoverUntil || isStunned(s, e) || (lureFor(s, e) && !isTaunted(s, e))) return;
   const t = enemyTarget(s, e);
   if (!t || postponed(s, e)) return;
   const def = statsOf(s, e);

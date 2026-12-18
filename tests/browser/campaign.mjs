@@ -119,6 +119,7 @@ try {
 
   // 나머지 여덟 골목. 화면을 그리면서 빠르게 돌려 연출 오류까지 살핀다.
   const names = [];
+  const seen = new Set(['1-1']);
   for (const stage of ['1-2', '1-3', '1-3', '2-1', '2-2', '2-3', '2-3', '3-1', '3-2', '3-3', '3-3']) {
     const before = (await progress(page)).unlocked.length;
     await page.evaluate(() => {
@@ -132,11 +133,14 @@ try {
     const gain = await text(page, '.gains');
     names.push(`${stage}: ${gain.replaceAll('\n', ', ')}`);
     await page.click('.overlay >> text=처음으로');
-    if ((await progress(page)).unlocked.length !== before + 1) failed++, console.log('실패  대원이 늘지 않음', stage, gain);
+    // 첫 승리는 보상 한 명, 영입 도전은 보스와 재도전 합류 대원 두 명
+    const want = seen.has(stage) ? 2 : 1;
+    seen.add(stage);
+    if ((await progress(page)).unlocked.length !== before + want) failed++, console.log('실패  대원 수가 맞지 않음', stage, gain);
   }
   await settled(page);
   const all = await stored(page);
-  check('아홉 골목과 영입 도전 셋을 마치면 15명', all.cleared.length === 9 && all.unlocked.length === 15, `훈련점 ${all.points}`);
+  check('아홉 골목과 영입 도전 셋을 마치면 개별 15명과 합류 3명', all.cleared.length === 9 && all.unlocked.length === 18, `훈련점 ${all.points}`);
   for (const n of names) console.log('      ', n);
 
   // 내보내기와 가져오기
@@ -145,7 +149,7 @@ try {
   const file = join(tmpdir(), `nightfold-test-${process.pid}.json`);
   await dl.saveAs(file);
   const saved = JSON.parse(readFileSync(file, 'utf8'));
-  check('내보낸 파일이 기록과 같다', saved.unlocked.length === 15 && saved.points === all.points);
+  check('내보낸 파일이 기록과 같다', saved.unlocked.length === 18 && saved.points === all.points);
   writeFileSync(file, JSON.stringify({ ...saved, points: -5 }));
   await page.setInputFiles('input[type=file]', file);
   await page.waitForSelector('dialog.ask');
@@ -182,9 +186,9 @@ try {
   await page.waitForSelector('dialog.ask');
   check('깨진 기록은 이전 기록 복구를 제안한다', (await text(page, 'dialog.ask')).includes('이전 기록으로 복구'));
   await page.click('dialog.ask button.primary');
-  await page.waitForFunction(() => window.__nightfold.keeper.progress.unlocked.length === 15);
+  await page.waitForFunction(() => window.__nightfold.keeper.progress.unlocked.length === 18);
   await settled(page);
-  check('복구한 기록이 다시 저장된다', (await stored(page)).unlocked?.length === 15);
+  check('복구한 기록이 다시 저장된다', (await stored(page)).unlocked?.length === 18);
   await ctx.close();
 
   // 저장이 막힌 브라우저

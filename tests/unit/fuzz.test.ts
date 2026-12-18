@@ -33,7 +33,7 @@ function broken(s: BattleState): string | null {
   if (!num(s.baseHp, 0, d.base.hp)) return `기지 ${s.baseHp}`;
   if (!num(s.cutterHp, 0, d.cutter.hp)) return `재단기 ${s.cutterHp}`;
   if (s.cutterLocked && s.cutterHp !== d.cutter.hp) return '잠긴 재단기가 피해를 입음';
-  if (s.soldiers.length > 12) return `병사 ${s.soldiers.length}`;
+  if (s.soldiers.filter((u) => u.wallUntil === undefined).length > 12) return `병사 ${s.soldiers.length}`;
   s.heroes.forEach((h, i) => {
     if (!num(h.hp, 0, d.heroes[i as Slot].hp)) throw new Error(`대원 체력 ${h.hp}`);
   });

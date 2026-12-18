@@ -1,5 +1,6 @@
 import { CAMPAIGN_PARTS, type Theme } from './campaign';
 import { C, type Ctx, disc, line, type Part, type Pt, sheet } from './draw';
+import { RECRUIT_PARTS, RECRUIT_RIGS, type RecruitPart } from './recruits';
 
 export { C, type Part } from './draw';
 
@@ -293,11 +294,16 @@ const BASE_PARTS = {
   },
 } satisfies Record<string, Part>;
 
-export const PARTS = { ...BASE_PARTS, ...CAMPAIGN_PARTS };
-export type PartName = keyof typeof PARTS;
+export const PARTS: Record<string, Part> = { ...BASE_PARTS, ...CAMPAIGN_PARTS, ...RECRUIT_PARTS };
+export type PartName = keyof typeof BASE_PARTS | keyof typeof CAMPAIGN_PARTS | RecruitPart;
+export function partOf(name: PartName): Part {
+  const p = PARTS[name];
+  if (!p) throw new Error(`없는 그림입니다 (${name}).`);
+  return p;
+}
 
 export function renderPart(name: PartName, scale: number): HTMLCanvasElement {
-  const p: Part = PARTS[name];
+  const p = partOf(name);
   const c = document.createElement('canvas');
   c.width = Math.ceil(p.w * scale);
   c.height = Math.ceil(p.h * scale);
@@ -344,7 +350,7 @@ const RIGS: Record<string, Rig> = {
   'NF-095-01': { body: 'blankmaster', extras: [{ part: 'paperStrip', x: -30, y: -84, motion: 'sway' }], frame: [140, 76, 132] },
 };
 export function rigOf(heroId: string): Rig {
-  const r = RIGS[heroId];
+  const r = RIGS[heroId] ?? RECRUIT_RIGS[heroId];
   if (!r) throw new Error(`그림이 없는 대원입니다 (${heroId}).`);
   return r;
 }
@@ -360,7 +366,7 @@ export function heroPortrait(heroId: string, size: number): HTMLCanvasElement {
   const s = (size * k) / view;
   g.scale(s, s);
   g.translate(cx, feet);
-  const draw = (name: PartName) => (PARTS[name] as Part).draw(g);
+  const draw = (name: PartName) => partOf(name).draw(g);
   const extras = (behind: boolean) => {
     for (const e of rig.extras.filter((v) => !!v.behind === behind)) {
       g.save();

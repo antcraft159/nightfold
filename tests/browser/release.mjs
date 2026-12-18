@@ -40,10 +40,10 @@ try {
 
   // 전투 파일을 못 받으면 알리고, 연결이 돌아오면 이어진다.
   blocked = true;
-  await page.route('**/BattleScene*', (r) => r.abort());
+  await page.route('**/Battle*', (r) => r.abort());
   await page.tap('#start');
   await page.waitForSelector('text=전장을 불러오지 못했습니다');
-  await page.unroute('**/BattleScene*');
+  await page.unroute('**/Battle*');
   await page.getByRole('button', { name: '다시 시도' }).tap();
   await page.waitForSelector('.field canvas');
   blocked = false;

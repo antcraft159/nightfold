@@ -1,7 +1,9 @@
 import type { InkLaneSkill, SkillDef } from '../data/battleData';
 import { defOf, computeDamage, grantShield, healHero, healSoldier, hitEnemy, mostHurt, takenMultOf } from './combat';
+import { JOBS } from '../data/jobs';
+import { castJob, jobHasTarget, runTracked } from './jobs';
 import { applyRelayBonus, chainAlive, foldTargets, pushChain, relayBonus } from './relay';
-import { type BattleState, type Enemy, EPS, type InkLane, isBoss, isInked, isMinion, isStaggered, shieldOf, type Slot, type Soldier } from './state';
+import { type BattleState, type Enemy, EPS, type InkLane, isBoss, isInked, isMinion, isStaggered, shieldOf, type Slot, type Soldier, troops } from './state';
 
 export const HERO_MIN_X = 0;
 export const heroMaxX = (s: BattleState): number => s.data.cutter.x - 1;
@@ -58,7 +60,7 @@ function densest(s: BattleState, rangeM: number, radiusM: number): Enemy | undef
   }
   return best?.e;
 }
-const leadSoldiers = (s: BattleState, n: number): Soldier[] => [...s.soldiers].sort((a, b) => b.x - a.x || a.id - b.id).slice(0, n);
+const leadSoldiers = (s: BattleState, n: number): Soldier[] => troops(s).sort((a, b) => b.x - a.x || a.id - b.id).slice(0, n);
 
 /** 꼭 필요한 대상이 있는가. 설치·범위 기술은 대상이 없어도 쓴다. */
 function hasTarget(s: BattleState, skill: SkillDef): boolean {
@@ -73,7 +75,9 @@ function hasTarget(s: BattleState, skill: SkillDef): boolean {
       return ahead(s, skill.rangeM).some((e) => e.kind !== 'wall' || skill.kind === 'leap');
     case 'wick':
     case 'husk':
-      return s.soldiers.length > 0;
+      return troops(s).length > 0;
+    case 'job':
+      return jobHasTarget(s, skill.job);
     default:
       return true;
   }
@@ -84,7 +88,7 @@ function foldBringsTarget(s: BattleState, slot: Slot): boolean {
   if (!c || !chainAlive(s) || c.slots.length !== 2 || c.slots.includes(slot)) return false;
   return relayBonus(s, c.startX, s.heroX) === 'fold' && foldTargets(s, c.startX, s.heroX).length > 0;
 }
-const needsEnemy = (k: SkillDef['kind']) => k !== 'wick' && k !== 'husk';
+const needsEnemy = (k: SkillDef) => (k.kind === 'job' ? JOBS[k.job].needs === 'enemy' : k.kind !== 'wick' && k.kind !== 'husk');
 
 /** 기본 효과를 낸 뒤, 세 번째면 이어서 전용 마무리를 적용한다. */
 function cast(s: BattleState, slot: Slot, skill: SkillDef, atk: number, third: boolean): void {
@@ -132,7 +136,7 @@ function cast(s: BattleState, slot: Slot, skill: SkillDef, atk: number, third: b
       return;
     }
     case 'stitch':
-      if (s.soldiers.length === 0) healHero(s, slot, skill.heal);
+      if (troops(s).length === 0) healHero(s, slot, skill.heal);
       else for (const u of mostHurt(s).slice(0, skill.targets)) healSoldier(s, u, skill.heal);
       if (third) for (const h of s.heroes) if (h.slot !== slot) healHero(s, h.slot, s.data.heroes[h.slot].hp * skill.finisher.benchHealFraction);
       return;
@@ -146,7 +150,7 @@ function cast(s: BattleState, slot: Slot, skill: SkillDef, atk: number, third: b
       return;
     }
     case 'wick':
-      for (const u of s.soldiers) u.nextShotBonus = Math.max(u.nextShotBonus, skill.nextShotBonus);
+      for (const u of troops(s)) u.nextShotBonus = Math.max(u.nextShotBonus, skill.nextShotBonus);
       if (third) s.command = Math.min(s.data.command.cap, s.command + skill.finisher.command);
       return;
     case 'halt': {
@@ -210,6 +214,9 @@ function cast(s: BattleState, slot: Slot, skill: SkillDef, atk: number, third: b
         if (third) u.huskBurst = skill.finisher;
       }
       return;
+    case 'job':
+      castJob(s, slot, skill.job, skill.extra, atk, third);
+      return;
     case 'types': {
       // 활자 셋이 앞쪽 구간을 빈틈없이 나눠 덮는다.
       const r = skill.lengthM / skill.count / 2;
@@ -237,7 +244,7 @@ export function useSkill(s: BattleState): boolean {
     s.events.push({ type: 'reject', action: 'skill', reason: 'skillCooldown' });
     return false;
   }
-  if (!hasTarget(s, def.skill) && !(needsEnemy(def.skill.kind) && foldBringsTarget(s, slot))) {
+  if (!hasTarget(s, def.skill) && !(needsEnemy(def.skill) && foldBringsTarget(s, slot))) {
     s.events.push({ type: 'reject', action: 'skill', reason: 'noTarget' });
     return false;
   }
@@ -266,6 +273,7 @@ export function runFields(s: BattleState): void {
       s.slowZones.push({ id: s.nextId++, from: hit.x - hit.radiusM, to: hit.x + hit.radiusM, until: s.tick + hit.leavesSlow.ticks, amount: hit.leavesSlow.amount });
   }
   s.strikes = s.strikes.filter((v) => s.tick < v.landTick);
+  runTracked(s);
 
   for (const a of s.ashes) {
     const inside = s.enemies.filter((e) => Math.abs(e.x - a.x) <= a.radiusM + EPS);

@@ -28,6 +28,10 @@ export interface HeroState {
   attackReadyTick: number;
   /** 쓰러져 있을 때만 값이 있다. */
   respawnTick: number | null;
+  /** 부가 효과: 다음 기본 공격에 더하는 피해 */
+  nextHitBonus: number;
+  /** 부가 효과: 잠시 오르는 방어력 */
+  defUp: { amount: number; until: number };
 }
 export interface Soldier {
   id: number;
@@ -41,6 +45,8 @@ export interface Soldier {
   nextShotBonus: number;
   /** 껍질 당번 마무리: 보호막이 끝날 때 터진다 */
   huskBurst: { radiusM: number; pushM: number } | null;
+  /** 목수의 벽이면 사라질 틱. 벽은 걷지도 때리지도 않고 병사 정원에 들지 않는다. */
+  wallUntil?: number;
 }
 export interface Enemy {
   id: number;
@@ -66,6 +72,11 @@ export interface Enemy {
   slowAmount: number;
   /** 길을 막은 방패병 ID */
   heldBy: number | null;
+  /** 문지기의 도발: 이때까지 서 있는 대원만 노린다 */
+  tauntUntil: number;
+  /** 제어 마무리: 이때까지 받는 피해가 vulnBonus 만큼 는다 */
+  vulnUntil: number;
+  vulnBonus: number;
 }
 export interface BossState {
   enemyId: number;
@@ -105,6 +116,8 @@ export interface SlowZone { id: number; from: number; to: number; until: number;
 /** 조금 뒤에 떨어지는 아군 타격 */
 export interface Strike { id: number; x: number; landTick: number; radiusM: number; atk: number; scale: number; heavy: boolean; leavesSlow: { amount: number; ticks: number } | null }
 export interface Seed { id: number; x: number; growTick: number }
+/** 정해 둔 적을 따라가 조금 뒤에 들어가는 타격 */
+export interface Tracked { enemyId: number; tick: number; atk: number; scale: number }
 export interface Chain {
   slots: Slot[];
   startX: number;
@@ -155,6 +168,8 @@ export type BattleEvent =
   | { type: 'snipe'; fromX: number; toX: number }
   | { type: 'seeds' }
   | { type: 'seedTaken'; x: number; gain: number }
+  | { type: 'gain'; what: 'command' | 'base'; x: number; amount: number }
+  | { type: 'aura'; what: 'haste' | 'intercept' | 'evade' | 'taunt' | 'vuln' | 'wall'; x: number }
   | { type: 'sprout'; x: number }
   | { type: 'calendar'; x: number; hit: boolean }
   | { type: 'plates'; xs: number[] }
@@ -204,6 +219,13 @@ export interface BattleState {
   slowZones: SlowZone[];
   strikes: Strike[];
   seeds: Seed[];
+  tracked: Tracked[];
+  /** 지휘자: 병사 공격 속도 */
+  haste: { until: number; bonus: number };
+  /** 등대지기: 남은 가로채기 수 */
+  intercept: { until: number; left: number };
+  /** 잠수부: 이때까지 서 있는 대원은 포격에 맞지 않는다 */
+  evadeUntil: number;
   /** 백지감독의 인쇄판이 노리는 자리 */
   lastSkill: { x: number; facing: Facing } | null;
   summonReadyTick: Record<SoldierKind, number>;
@@ -229,6 +251,8 @@ export function createBattle(data: BattleData): BattleState {
     skillReadyTick: 0,
     attackReadyTick: 0,
     respawnTick: null,
+    nextHitBonus: 0,
+    defUp: { amount: 0, until: 0 },
   });
   return {
     data,
@@ -260,6 +284,10 @@ export function createBattle(data: BattleData): BattleState {
     slowZones: [],
     strikes: [],
     seeds: [],
+    tracked: [],
+    haste: { until: 0, bonus: 0 },
+    intercept: { until: 0, left: 0 },
+    evadeUntil: 0,
     lastSkill: null,
     summonReadyTick: { shield: 0, ranged: 0, siege: 0 },
     soldierSpawnX: data.base.spawnX,
@@ -281,6 +309,9 @@ export const isMinion = (e: Enemy): boolean => e.kind !== 'wall' && !isBoss(e);
 export const isStunned = (s: BattleState, e: Enemy): boolean => s.tick < e.stunUntil;
 export const isInked = (s: BattleState, e: Enemy): boolean => s.tick < e.inkUntil;
 export const isStaggered = (s: BattleState): boolean => s.boss?.stunnedUntil != null && s.tick < s.boss.stunnedUntil;
+export const isTaunted = (s: BattleState, e: Enemy): boolean => s.tick < e.tauntUntil && s.active !== null && isMinion(e);
+/** 벽을 뺀 진짜 병사 */
+export const troops = (s: BattleState): Soldier[] => s.soldiers.filter((u) => u.wallUntil === undefined);
 export const shieldOf = (s: BattleState, u: { shield: Shield }): number => (s.tick < u.shield.until ? u.shield.amount : 0);
 
 export function bossEnemy(s: BattleState): Enemy | undefined {

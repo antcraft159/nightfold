@@ -217,7 +217,7 @@ try {
   a = await open(ctx);
   let go;
   const gate = new Promise((ok) => (go = ok));
-  await a.route('**/BattleScene*', async (r) => {
+  await a.route('**/Battle*', async (r) => {
     await gate;
     await r.continue();
   });

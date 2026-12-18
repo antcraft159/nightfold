@@ -1,4 +1,4 @@
-import { assignParty, isRecruitOpen, isStageOpen, train } from '../core/progress';
+import { assignParty, isRecruitOpen, isStageOpen, nextJoin, train } from '../core/progress';
 import { type HeroInfo, HEROES, heroInfo, type Role, ROLES } from '../data/heroes';
 import { bossDef, type Party, stageDef, STAGES, TRAINING_COST, TRAINING_MAX } from '../data/stages';
 import { el } from './Hud';
@@ -28,7 +28,8 @@ const matches = (h: HeroInfo, query: string, role: string): boolean => {
   return (role === '' || h.def.role === role) && (q === '' || [h.def.name, h.def.role, h.district, h.def.skill.name].some((v) => v.includes(q)));
 };
 const howToGet = (id: string): string => {
-  const s = STAGES.find((v) => v.rewardHeroId === id || v.recruitId === id)!;
+  const s = STAGES.find((v) => v.rewardHeroId === id || v.recruitId === id || v.joinIds.includes(id))!;
+  if (s.joinIds.includes(id)) return `${s.id} ${s.name} 재도전 승리 (${s.joinIds.indexOf(id) + 1}번째 합류)`;
   return s.rewardHeroId === id ? `${s.id} ${s.name} 첫 승리` : `${s.id} 영입 도전 (기지 체력 50% 이상)`;
 };
 
@@ -101,8 +102,12 @@ export class Home {
     const fact = (k: string, v: string) => list.append(el('dt', '', k), el('dd', '', v));
     fact('보스', bossDef(stage.boss).name);
     if (!p.cleared.includes(stage.id)) fact('첫 승리', `${heroInfo(stage.rewardHeroId).def.name} 합류, 훈련점 3점`);
-    else if (recruit) fact('영입 도전', `기지 체력 50% 이상으로 이기면 ${heroInfo(stage.recruitId!).def.name} 합류`);
-    else fact('재도전 승리', '훈련점 1점');
+    else {
+      const join = nextJoin(p, stage.id);
+      if (recruit) fact('영입 도전', `기지 체력 50% 이상으로 이기면 ${heroInfo(stage.recruitId!).def.name} 합류`);
+      fact('재도전 승리', join ? `${heroInfo(join).def.name} 합류, 훈련점 1점` : '훈련점 1점');
+      if (stage.joinIds.length) fact('합류한 대원', `${stage.joinIds.filter((id) => p.unlocked.includes(id)).length} / ${stage.joinIds.length}`);
+    }
     const start = button(recruit ? '영입 도전' : '전투 시작', 'primary', () => this.onStart(stage.id));
     start.id = 'start';
     info.append(el('p', 'stage-no', `${stage.id} ${stage.name}`), el('p', 'lead', stage.goal), list, start, el('p', 'rotate-note', '전투는 가로 화면에서 진행합니다.'));
@@ -110,7 +115,7 @@ export class Home {
     const map = el('div', 'map');
     for (const s of STAGES) {
       const open = isStageOpen(p, s.id);
-      const state = !open ? '잠김' : isRecruitOpen(p, s.id) ? '영입 도전' : p.cleared.includes(s.id) ? '완료' : '도전 가능';
+      const state = !open ? '잠김' : isRecruitOpen(p, s.id) ? '영입 도전' : !p.cleared.includes(s.id) ? '도전 가능' : nextJoin(p, s.id) ? '합류 대기' : '완료';
       const b = button('', `alley ${open ? '' : 'locked'} ${p.cleared.includes(s.id) ? 'done' : ''}`, () => {
         this.stageId = s.id;
         this.render();

@@ -1,5 +1,5 @@
 import { ASSUMED, type MinionKind, type SpawnRule } from '../data/battleData';
-import { type BattleState, type Enemy, type EnemyKind, frontX } from './state';
+import { type BattleState, type Enemy, type EnemyKind, frontX, troops } from './state';
 
 const FOREVER = Number.MAX_SAFE_INTEGER;
 
@@ -40,6 +40,9 @@ export function spawnEnemy(s: BattleState, kind: EnemyKind, x: number): Enemy {
     slowUntil: 0,
     slowAmount: 0,
     heldBy: null,
+    tauntUntil: 0,
+    vulnUntil: 0,
+    vulnBonus: 0,
   };
   s.enemies.push(e);
   return e;
@@ -101,14 +104,14 @@ export function runDirector(s: BattleState): void {
       s.events.push({ type: 'sprout', x: seed.x });
     }
   s.seeds = s.seeds.filter((v) => s.tick < v.growTick);
-  if (!s.beaconLit && s.soldiers.some((u) => u.x >= beacon.x)) {
+  if (!s.beaconLit && troops(s).some((u) => u.x >= beacon.x)) {
     s.beaconLit = true;
     s.command = Math.min(command.cap, s.command + beacon.gain);
     s.events.push({ type: 'beacon' });
   }
   if (!s.centerCaptured) {
     const inside = (u: { x: number }) => Math.abs(u.x - center.x) <= center.radiusM;
-    const holding = s.soldiers.some(inside) && !s.enemies.some((e) => e.kind !== 'wall' && inside(e));
+    const holding = troops(s).some(inside) && !s.enemies.some((e) => e.kind !== 'wall' && inside(e));
     s.centerHeldTicks = holding ? s.centerHeldTicks + 1 : 0;
     if (s.centerHeldTicks >= center.holdTicks) {
       s.centerCaptured = true;

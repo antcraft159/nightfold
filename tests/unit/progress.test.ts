@@ -2,6 +2,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
 import { applyResult, assignParty, isRecruitOpen, isStageOpen, newProgress, parseProgress, type Progress, train } from '../../src/core/progress';
 import { SaveStore } from '../../src/data/saveStore';
+import { CORE_COUNT, HEROES } from '../../src/data/heroes';
 import { STAGES } from '../../src/data/stages';
 
 let n = 0;
@@ -19,7 +20,7 @@ describe('보상과 성장', () => {
     expect(a.gain).toMatchObject({ points: 3, heroId: 'NF-022-01', openedStage: '1-2' });
     const b = win(a.progress, '1-1', 1, 'same');
     expect([b.gain, b.progress]).toEqual([null, a.progress]);
-    expect(win(a.progress, '1-1').gain).toMatchObject({ points: 1, heroId: null, openedStage: null });
+    expect(win(a.progress, '1-1').gain).toMatchObject({ points: 1, heroId: 'NF-005-11', openedStage: null });
   });
   it('지면 아무것도 얻지 못하고 잠긴 골목의 결과는 받지 않는다', () => {
     const p = newProgress();
@@ -38,11 +39,12 @@ describe('보상과 성장', () => {
     expect([ok.gain?.recruitId, isRecruitOpen(ok.progress, '1-3')]).toEqual(['NF-083-01', false]);
     expect(win(ok.progress, '1-3').gain?.recruitId).toBeNull();
   });
-  it('아홉 골목과 세 영입을 마치면 15명이 모인다', () => {
+  it('아홉 골목과 세 영입을 마치면 개별 대원 15명이 모이고, 재도전 세 번으로 셋이 더 합류한다', () => {
     let p = newProgress();
     for (const s of STAGES) p = win(p, s.id).progress;
     for (const s of STAGES) if (s.recruitId) p = win(p, s.id).progress;
-    expect([p.unlocked.length, new Set(p.unlocked).size, p.points]).toEqual([15, 15, 30]);
+    expect([p.unlocked.length, new Set(p.unlocked).size, p.points]).toEqual([18, 18, 30]);
+    expect(HEROES.slice(0, CORE_COUNT).every((h) => p.unlocked.includes(h.def.id))).toBe(true);
     expect(parseProgress(structuredClone(p))).toEqual(p);
   });
   it('훈련은 3점, 5단계까지. 편성은 보유 대원만, 같은 대원이면 자리를 바꾼다', () => {

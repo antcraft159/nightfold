@@ -2,7 +2,7 @@
   "name": "nightfold",
   "private": true,
   "version": "0.1.0",
-  "description": "밤접이 수선국 - 종이 도시를 접고 덧대는 2D 전투",
+  "description": "밤접이 수선국 - 종이 도시를 접고 덧대는 전투",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -19,10 +19,12 @@
     "deploy": "sh scripts/deploy.sh"
   },
   "dependencies": {
-    "phaser": "^4.3.0"
+    "phaser": "^4.3.0",
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
     "fake-indexeddb": "^6.2.9",
     "playwright-core": "^1.66.0",
     "typescript": "^7.0.2",

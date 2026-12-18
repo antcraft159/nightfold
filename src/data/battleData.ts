@@ -1,4 +1,5 @@
 import raw from '../../data/first-battle.json';
+import type { Extra, Job } from './jobs';
 
 export type SoldierKind = 'shield' | 'ranged' | 'siege';
 export type MinionKind = 'scout' | 'block' | 'gun' | 'rush' | 'flyer';
@@ -48,6 +49,8 @@ export type CampaignSkill = SkillBase &
     | { kind: 'delay'; rangeM: number; targets: number; delayTicks: number; finisher: { inkMarkTicks: number } }
     | { kind: 'husk'; targets: number; shield: number; durationTicks: number; finisher: { radiusM: number; pushM: number } }
     | { kind: 'types'; lengthM: number; count: number; gapTicks: number; damageScale: number; finisher: { slow: number; durationTicks: number } }
+    /** 후보 명단의 직업 기술. 수치는 jobs.ts 에, 마무리는 역할마다 하나씩 있다. */
+    | { kind: 'job'; job: Job; extra: Extra }
   );
 export type SkillDef = InkLaneSkill | DashSkill | PressSkill | CampaignSkill;
 export type SkillKind = SkillDef['kind'];

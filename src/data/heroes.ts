@@ -1,4 +1,6 @@
 import { type BossKind, type CampaignSkill, FIRST_BATTLE, type HeroDef } from './battleData';
+import { extraText, JOBS, ROLE_FINISH } from './jobs';
+import { RECRUITS } from './recruits';
 
 export type Role = '방어' | '근접' | '기동' | '원거리' | '제어' | '지원';
 export const ROLES: readonly Role[] = ['방어', '근접', '기동', '원거리', '제어', '지원'];
@@ -34,7 +36,7 @@ const hero = (id: string, name: string, role: Role, skill: CampaignSkill): HeroI
 const first = (slot: 0 | 1 | 2) => FIRST_BATTLE.heroes[slot] as HeroInfo['def'];
 
 /** 수선대 12명과 영입 보스 3명. 수치는 docs/design.md 4~5장과 data/core.json 을 옮긴 것이다. */
-export const HEROES: readonly HeroInfo[] = [
+const CORE: readonly HeroInfo[] = [
   {
     def: first(0), district: '먹물장', look: '꼬리가 넓적한 먹솔인 오소리',
     skill: '앞쪽 8m에 먹선을 깔아 적 다섯에게 4초간 먹표를 찍습니다.',
@@ -138,6 +140,25 @@ export const HEROES: readonly HeroInfo[] = [
     line: '빈칸은 지우는 자리가 아니었군.',
   },
 ];
+
+/** 후보 명단에서 온 40명. 능력치는 역할 기본값, 기술은 직업, 마무리는 역할 공통이다. */
+const JOINED: readonly HeroInfo[] = RECRUITS.map((r) => {
+  const job = JOBS[r.job];
+  const fin = ROLE_FINISH[job.role];
+  const cooldownTicks = { 방어: 720, 근접: 600, 기동: 540, 원거리: 660, 제어: 780, 지원: 840 }[job.role];
+  return {
+    def: hero(r.id, r.name, job.role, { kind: 'job', name: r.skillName, cooldownTicks, job: r.job, extra: r.extra }),
+    district: r.district,
+    look: `${r.team} 표식을 단 종이 인형. ${job.look}`,
+    skill: `${job.text} ${extraText(r.extra)}`,
+    third: fin.text,
+    hint: fin.hint,
+    line: r.line,
+  };
+});
+
+export const HEROES: readonly HeroInfo[] = [...CORE, ...JOINED];
+export const CORE_COUNT = CORE.length;
 
 const BY_ID = new Map(HEROES.map((h) => [h.def.id, h]));
 export const STARTERS: readonly string[] = HEROES.slice(0, 3).map((h) => h.def.id);
