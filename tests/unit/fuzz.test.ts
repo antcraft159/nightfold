@@ -54,7 +54,9 @@ describe('무작위 조작', () => {
     for (const seed of runs) {
       const r = rng(seed);
       const pool = HEROES.map((h) => h.def.id);
-      const party = [0, 1, 2].map(() => pool.splice(Math.floor(r() * pool.length), 1)[0]!) as unknown as Party;
+      // 판마다 한 명은 차례대로 넣어 모든 대원이 적어도 한 번 나오게 한다.
+      const must = pool.splice((seed - 1) % pool.length, 1)[0]!;
+      const party = [must, ...[0, 1].map(() => pool.splice(Math.floor(r() * pool.length), 1)[0]!)] as unknown as Party;
       const stage = STAGES[seed % STAGES.length]!.id;
       const data = buildBattle(stage, party, noTraining());
       const frozen = JSON.stringify(data);

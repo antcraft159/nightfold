@@ -1,6 +1,8 @@
 import type { InkLaneSkill, SkillDef } from '../data/battleData';
 import { defOf, computeDamage, grantShield, healHero, healSoldier, hitEnemy, mostHurt, takenMultOf } from './combat';
+import { craftNeedsEnemy } from '../data/crafts';
 import { JOBS } from '../data/jobs';
+import { castCraft, craftHasTarget } from './crafts';
 import { castJob, jobHasTarget, runTracked } from './jobs';
 import { applyRelayBonus, chainAlive, foldTargets, pushChain, relayBonus } from './relay';
 import { type BattleState, type Enemy, EPS, type InkLane, isBoss, isInked, isMinion, isStaggered, shieldOf, type Slot, type Soldier, troops } from './state';
@@ -78,6 +80,8 @@ function hasTarget(s: BattleState, skill: SkillDef): boolean {
       return troops(s).length > 0;
     case 'job':
       return jobHasTarget(s, skill.job);
+    case 'craft':
+      return craftHasTarget(s, skill.form);
     default:
       return true;
   }
@@ -88,7 +92,7 @@ function foldBringsTarget(s: BattleState, slot: Slot): boolean {
   if (!c || !chainAlive(s) || c.slots.length !== 2 || c.slots.includes(slot)) return false;
   return relayBonus(s, c.startX, s.heroX) === 'fold' && foldTargets(s, c.startX, s.heroX).length > 0;
 }
-const needsEnemy = (k: SkillDef) => (k.kind === 'job' ? JOBS[k.job].needs === 'enemy' : k.kind !== 'wick' && k.kind !== 'husk');
+const needsEnemy = (k: SkillDef) => (k.kind === 'job' ? JOBS[k.job].needs === 'enemy' : k.kind === 'craft' ? craftNeedsEnemy(k.form) : k.kind !== 'wick' && k.kind !== 'husk');
 
 /** 기본 효과를 낸 뒤, 세 번째면 이어서 전용 마무리를 적용한다. */
 function cast(s: BattleState, slot: Slot, skill: SkillDef, atk: number, third: boolean): void {
@@ -216,6 +220,9 @@ function cast(s: BattleState, slot: Slot, skill: SkillDef, atk: number, third: b
       return;
     case 'job':
       castJob(s, slot, skill.job, skill.extra, atk, third);
+      return;
+    case 'craft':
+      castCraft(s, slot, skill.form, skill.effect, atk, third);
       return;
     case 'types': {
       // 활자 셋이 앞쪽 구간을 빈틈없이 나눠 덮는다.

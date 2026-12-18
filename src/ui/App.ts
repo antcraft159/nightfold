@@ -392,7 +392,7 @@ export class App {
     if (won) {
       body.push(el('p', '', `재단기가 멈췄습니다. ${run.stageDef.name}의 주소가 지도에 다시 찍혔습니다.`));
       const got = el('ul', 'gains');
-      for (const id of [gain?.heroId, gain?.recruitId]) if (id) got.append(el('li', '', `${heroInfo(id).def.name} 합류`));
+      for (const id of [gain?.heroId, gain?.recruitId, ...(gain?.extraIds ?? [])]) if (id) got.append(el('li', '', `${heroInfo(id).def.name} 합류`));
       if (gain) got.append(el('li', '', `훈련점 +${gain.points}`));
       if (gain?.openedStage) got.append(el('li', '', `새 골목 ${gain.openedStage} ${stageDef(gain.openedStage).name}`));
       if (gain?.openedStage !== undefined && gain?.heroId === run.stageDef.rewardHeroId && run.stageDef.recruitId) got.append(el('li', '', `${heroInfo(run.stageDef.recruitId).def.name} 영입 도전이 열렸습니다`));

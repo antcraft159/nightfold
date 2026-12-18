@@ -1,4 +1,5 @@
 import { type ExtraKind, type Job, JOBS, type JobRole } from '../data/jobs';
+import { CRAFTS, craftRole, EFFECTS, type Form } from '../data/crafts';
 import { RECRUITS } from '../data/recruits';
 import { C, type Ctx, disc, line, type Part, type Pt, sheet } from './draw';
 import type { Motion, Rig } from './paper';
@@ -11,6 +12,7 @@ const eyes = (g: Ctx, x: number, y: number) => {
   disc(g, x, y, 2.4, C.inkDeep, null);
   disc(g, x + 7, y, 2.4, C.inkDeep, null);
 };
+const CLEAR = 'rgba(0,0,0,0)';
 const WOOD = '#9C7A4B';
 const WOOD_DARK = '#5E4A2C';
 const GLASS = 'rgba(207,235,230,.8)';
@@ -281,14 +283,15 @@ const TOOLS: Record<Job, Tool> = {
 };
 
 const TOOL_BOX = { w: 96, h: 96, ox: 48, oy: 48 } as const;
-const bodyPart = (role: JobRole, district: string, extra: ExtraKind): Part => {
+const bodyPart = (role: JobRole, district: string, extra: ExtraKind | null, dot = ''): Part => {
   const b = BODIES[role];
   const [main, dark] = DISTRICT[district] ?? DISTRICT.먹물장!;
   return {
     w: 96, h: 124, ox: 48, oy: 116,
     draw(g) {
       b.draw(g, main, dark);
-      sheet(g, [[b.badge[0], b.badge[1] - 6], [b.badge[0] + 6, b.badge[1]], [b.badge[0], b.badge[1] + 6], [b.badge[0] - 6, b.badge[1]]], BADGE[extra], C.inkSoft, 0);
+      if (extra) sheet(g, [[b.badge[0], b.badge[1] - 6], [b.badge[0] + 6, b.badge[1]], [b.badge[0], b.badge[1] + 6], [b.badge[0] - 6, b.badge[1]]], BADGE[extra], C.inkSoft, 0);
+      else disc(g, b.badge[0], b.badge[1], 6.5, dot, C.inkDeep);
     },
   };
 };
@@ -312,4 +315,72 @@ for (const r of RECRUITS) {
   const [x, y] = BODIES[role].at[tool.at];
   RECRUIT_PARTS[`rb-${r.id}`] = bodyPart(role, r.district, r.extra.kind);
   RECRUIT_RIGS[r.id] = { body: `rb-${r.id}`, extras: [{ part: `rt-${r.job}`, x, y, motion: tool.motion, behind: tool.behind }], frame: [132, 62, 122] };
+}
+
+/** 새로 만든 100명이 드는 것. 형태마다 하나씩이고, 가슴의 둥근 표식 색이 효과를 알린다. */
+const CRAFT_TOOLS: Record<Form, { at: keyof Body['at']; motion: Motion; behind?: boolean; draw: (g: Ctx) => void }> = {
+  jab: { at: 'hand', motion: 'sweep', draw(g) {
+    line(g, [[-6, 8], [4, -2]], WOOD_DARK, 5);
+    sheet(g, [[2, -6], [8, 0], [40, -34]], C.paper, C.paperOld, 1);
+  } },
+  rake: { at: 'hand', motion: 'sweep', draw(g) {
+    line(g, [[-8, 14], [18, -18]], WOOD_DARK, 4);
+    sheet(g, [[8, -26], [30, -8], [26, -4], [4, -22]], WOOD, WOOD_DARK, 1);
+    for (let i = 0; i < 5; i++) line(g, [[9 + i * 5, -21 + i * 4], [15 + i * 5, -29 + i * 4]], WOOD_DARK, 2);
+  } },
+  whirl: { at: 'foot', motion: 'wheel', behind: true, draw(g) {
+    disc(g, 0, 0, 24, CLEAR, C.brass, 5);
+    for (let i = 0; i < 4; i++) disc(g, Math.cos(i * 1.57) * 24, Math.sin(i * 1.57) * 24, 4, C.copper, C.copperDark);
+  } },
+  far: { at: 'hand', motion: 'swing', draw(g) {
+    line(g, [[-20, 6], [34, -10]], WOOD, 3);
+    sheet(g, [[32, -15], [44, -13], [34, -4]], C.paper, C.paperOld, 0);
+    sheet(g, [[-20, 6], [-30, 2], [-26, 12]], C.danger, '#8E2F20', 0);
+  } },
+  cluster: { at: 'back', motion: 'sway', behind: true, draw(g) {
+    for (let i = -2; i <= 2; i++) line(g, [[i * 8, -30], [i * 11, 10]], C.paperOld, 1.6);
+    for (const y of [-18, -6, 6]) line(g, [[-22 - y / 6, y], [22 + y / 6, y]], C.paperOld, 1.6);
+    for (const x of [-22, 0, 22]) disc(g, x, 12, 4, C.inkSoft, null);
+  } },
+  rush: { at: 'foot', motion: 'wheel', draw(g) {
+    disc(g, 0, 0, 11, C.paperDim, C.inkDeep, 3);
+    for (let i = 0; i < 3; i++) line(g, [[0, 0], [Math.cos(i * 2.09) * 10, Math.sin(i * 2.09) * 10]], C.inkDeep, 2);
+    disc(g, 0, 0, 3, C.brass, null);
+  } },
+  vault: { at: 'back', motion: 'sway', behind: true, draw(g) {
+    g.beginPath();
+    g.moveTo(8, 34);
+    g.quadraticCurveTo(-10, -6, 14, -44);
+    g.lineWidth = 4;
+    g.strokeStyle = WOOD_DARK;
+    g.stroke();
+    disc(g, 14, -44, 4, C.brass, null);
+  } },
+  pierce: { at: 'hand', motion: 'swing', draw(g) {
+    line(g, [[-4, 10], [30, -24]], C.paperDim, 4);
+    disc(g, 28, -22, 4, CLEAR, C.inkDeep, 2);
+    g.beginPath();
+    g.moveTo(28, -22);
+    g.quadraticCurveTo(10, -30, 0, -14);
+    g.quadraticCurveTo(-10, 0, -18, -8);
+    g.lineWidth = 1.6;
+    g.strokeStyle = C.danger;
+    g.stroke();
+  } },
+  chain: { at: 'hand', motion: 'sway', draw(g) {
+    for (let i = 0; i < 5; i++) disc(g, -4 + i * 8, -4 + Math.abs(i - 2) * -4 + i * 5, 5, CLEAR, i % 2 ? C.brass : C.copper, 2.5);
+  } },
+  pick: { at: 'hand', motion: 'clampL', draw(g) {
+    line(g, [[-4, 10], [30, -20]], C.cold, 3);
+    line(g, [[-4, 10], [34, -10]], C.cold, 3);
+    disc(g, -4, 10, 4, C.brass, C.copperDark);
+  } },
+};
+for (const form of Object.keys(CRAFT_TOOLS) as Form[]) RECRUIT_PARTS[`rt-f-${form}`] = { ...TOOL_BOX, draw: CRAFT_TOOLS[form].draw };
+for (const c of CRAFTS) {
+  const role = craftRole(c.form, c.effect);
+  const tool = CRAFT_TOOLS[c.form];
+  const [x, y] = BODIES[role].at[tool.at];
+  RECRUIT_PARTS[`rb-${c.id}`] = bodyPart(role, c.district, null, EFFECTS[c.effect].color);
+  RECRUIT_RIGS[c.id] = { body: `rb-${c.id}`, extras: [{ part: `rt-f-${c.form}`, x, y, motion: tool.motion, behind: tool.behind }], frame: [132, 62, 122] };
 }

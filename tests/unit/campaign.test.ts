@@ -43,4 +43,4 @@ it('모든 대원이 실제 전투에서 오류 없이 기술과 마무리를 �
       }
     }
   expect(HEROES.filter((h) => !third.has(h.def.id)).map((h) => h.def.name)).toEqual([]);
-});
+}, 120000);

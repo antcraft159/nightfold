@@ -30,6 +30,8 @@ export interface BattleResult {
 export interface Gain {
   points: number;
   heroId: string | null;
+  /** 재도전 승리로 함께 합류한 새 대원(둘까지) */
+  extraIds: string[];
   recruitId: string | null;
   openedStage: string | null;
   /** 보스를 이겼지만 기지 체력이 모자라 영입하지 못했다 */
@@ -56,6 +58,11 @@ export function isStageOpen(p: Progress, stageId: string): boolean {
 export function nextJoin(p: Progress, stageId: string): string | null {
   return stageDef(stageId).joinIds.find((id) => !p.unlocked.includes(id)) ?? null;
 }
+/** 이 골목을 다시 이기면 함께 합류할 새 대원 */
+export const CRAFTS_PER_WIN = 2;
+export function nextCrafts(p: Progress, stageId: string): string[] {
+  return stageDef(stageId).craftIds.filter((id) => !p.unlocked.includes(id)).slice(0, CRAFTS_PER_WIN);
+}
 export function isRecruitOpen(p: Progress, stageId: string): boolean {
   const r = stageDef(stageId).recruitId;
   return r !== undefined && p.cleared.includes(stageId) && !p.unlocked.includes(r);
@@ -65,7 +72,7 @@ export function isRecruitOpen(p: Progress, stageId: string): boolean {
 export function applyResult(p: Progress, r: BattleResult): { progress: Progress; gain: Gain | null } {
   if (p.results.includes(r.resultId) || !isStageOpen(p, r.stageId)) return { progress: p, gain: null };
   const results = [...p.results, r.resultId].slice(-REMEMBERED_RESULTS);
-  const gain: Gain = { points: 0, heroId: null, recruitId: null, openedStage: null, recruitMissed: false };
+  const gain: Gain = { points: 0, heroId: null, extraIds: [], recruitId: null, openedStage: null, recruitMissed: false };
   if (!r.won) return { progress: { ...p, results }, gain };
   const stage = stageDef(r.stageId);
   const first = !p.cleared.includes(stage.id);
@@ -75,12 +82,13 @@ export function applyResult(p: Progress, r: BattleResult): { progress: Progress;
     gain.openedStage = STAGES[STAGES.indexOf(stage) + 1]?.id ?? null;
   } else {
     gain.heroId = nextJoin(p, stage.id);
+    gain.extraIds = nextCrafts(p, stage.id);
     if (isRecruitOpen(p, stage.id)) {
       if (r.baseFraction >= RECRUIT_BASE_FRACTION) gain.recruitId = stage.recruitId!;
       else gain.recruitMissed = true;
     }
   }
-  const joined = [gain.heroId, gain.recruitId].filter((id): id is string => id !== null && !p.unlocked.includes(id));
+  const joined = [gain.heroId, gain.recruitId, ...gain.extraIds].filter((id): id is string => id !== null && !p.unlocked.includes(id));
   return {
     progress: {
       ...p,
@@ -127,7 +135,7 @@ export function parseProgress(raw: unknown): Progress {
   const unlocked = ids(v.unlocked, '보유 대원', isHeroId);
   for (const id of STARTERS) if (!unlocked.includes(id)) bad('처음 세 대원이 없습니다.');
   for (const id of unlocked)
-    if (!STARTERS.includes(id) && !STAGES.some((s) => cleared.includes(s.id) && (s.rewardHeroId === id || s.recruitId === id || s.joinIds.includes(id))))
+    if (!STARTERS.includes(id) && !STAGES.some((s) => cleared.includes(s.id) && (s.rewardHeroId === id || s.recruitId === id || s.joinIds.includes(id) || s.craftIds.includes(id))))
       bad(`${heroInfo(id).def.name}을(를) 얻은 기록이 없습니다.`);
   for (const s of STAGES) if (cleared.includes(s.id) && !unlocked.includes(s.rewardHeroId)) bad('전투 보상이 빠져 있습니다.');
   const party = ids(v.party, '편성', (id) => unlocked.includes(id));

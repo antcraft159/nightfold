@@ -8,6 +8,7 @@ import { bossDanger, type BattleEvent, type BattleState, type Enemy, isBoss, isI
 import { ASSUMED, type BossKind } from '../data/battleData';
 import { HEROES } from '../data/heroes';
 import { AURA_TEXT, ROLE_CUE, SKILL_CUE } from './cues';
+import { craftRole } from '../data/crafts';
 import { JOBS } from '../data/jobs';
 
 export const FIELD_W = 1280;
@@ -285,7 +286,7 @@ export class BattleScene extends Phaser.Scene {
         this.heroAct = 0.45;
         {
           const sk = s.data.heroes[e.slot].skill;
-          const role = sk.kind === 'job' ? JOBS[sk.job].role : null;
+          const role = sk.kind === 'job' ? JOBS[sk.job].role : sk.kind === 'craft' ? craftRole(sk.form, sk.effect) : null;
           play(role ? ROLE_CUE[role] : SKILL_CUE[e.kind]);
           if (role === '기동') for (let i = 0; i <= 5; i++) this.burst(e.fromX + (i / 5) * (e.toX - e.fromX), 20, COL.paper, 3);
         }

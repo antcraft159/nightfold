@@ -1,4 +1,4 @@
-import { assignParty, isRecruitOpen, isStageOpen, nextJoin, train } from '../core/progress';
+import { assignParty, isRecruitOpen, isStageOpen, nextCrafts, nextJoin, train } from '../core/progress';
 import { type HeroInfo, HEROES, heroInfo, type Role, ROLES } from '../data/heroes';
 import { bossDef, type Party, stageDef, STAGES, TRAINING_COST, TRAINING_MAX } from '../data/stages';
 import { el } from './Hud';
@@ -28,7 +28,8 @@ const matches = (h: HeroInfo, query: string, role: string): boolean => {
   return (role === '' || h.def.role === role) && (q === '' || [h.def.name, h.def.role, h.district, h.def.skill.name].some((v) => v.includes(q)));
 };
 const howToGet = (id: string): string => {
-  const s = STAGES.find((v) => v.rewardHeroId === id || v.recruitId === id || v.joinIds.includes(id))!;
+  const s = STAGES.find((v) => v.rewardHeroId === id || v.recruitId === id || v.joinIds.includes(id) || v.craftIds.includes(id))!;
+  if (s.craftIds.includes(id)) return `${s.id} ${s.name} 재도전 승리 (새 대원 ${s.craftIds.indexOf(id) + 1}번째, 한 번에 둘씩)`;
   if (s.joinIds.includes(id)) return `${s.id} ${s.name} 재도전 승리 (${s.joinIds.indexOf(id) + 1}번째 합류)`;
   return s.rewardHeroId === id ? `${s.id} ${s.name} 첫 승리` : `${s.id} 영입 도전 (기지 체력 50% 이상)`;
 };
@@ -103,10 +104,11 @@ export class Home {
     fact('보스', bossDef(stage.boss).name);
     if (!p.cleared.includes(stage.id)) fact('첫 승리', `${heroInfo(stage.rewardHeroId).def.name} 합류, 훈련점 3점`);
     else {
-      const join = nextJoin(p, stage.id);
+      const join = [nextJoin(p, stage.id), ...nextCrafts(p, stage.id)].filter((id): id is string => id !== null);
+      const pool = [...stage.joinIds, ...stage.craftIds];
       if (recruit) fact('영입 도전', `기지 체력 50% 이상으로 이기면 ${heroInfo(stage.recruitId!).def.name} 합류`);
-      fact('재도전 승리', join ? `${heroInfo(join).def.name} 합류, 훈련점 1점` : '훈련점 1점');
-      if (stage.joinIds.length) fact('합류한 대원', `${stage.joinIds.filter((id) => p.unlocked.includes(id)).length} / ${stage.joinIds.length}`);
+      fact('재도전 승리', join.length ? `${join.map((id) => heroInfo(id).def.name).join(', ')} 합류, 훈련점 1점` : '훈련점 1점');
+      fact('합류한 대원', `${pool.filter((id) => p.unlocked.includes(id)).length} / ${pool.length}`);
     }
     const start = button(recruit ? '영입 도전' : '전투 시작', 'primary', () => this.onStart(stage.id));
     start.id = 'start';
@@ -115,7 +117,7 @@ export class Home {
     const map = el('div', 'map');
     for (const s of STAGES) {
       const open = isStageOpen(p, s.id);
-      const state = !open ? '잠김' : isRecruitOpen(p, s.id) ? '영입 도전' : !p.cleared.includes(s.id) ? '도전 가능' : nextJoin(p, s.id) ? '합류 대기' : '완료';
+      const state = !open ? '잠김' : isRecruitOpen(p, s.id) ? '영입 도전' : !p.cleared.includes(s.id) ? '도전 가능' : nextJoin(p, s.id) || nextCrafts(p, s.id).length ? '합류 대기' : '완료';
       const b = button('', `alley ${open ? '' : 'locked'} ${p.cleared.includes(s.id) ? 'done' : ''}`, () => {
         this.stageId = s.id;
         this.render();

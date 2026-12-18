@@ -1,4 +1,5 @@
 import raw from '../../data/first-battle.json';
+import type { Effect, Form } from './crafts';
 import type { Extra, Job } from './jobs';
 
 export type SoldierKind = 'shield' | 'ranged' | 'siege';
@@ -51,6 +52,8 @@ export type CampaignSkill = SkillBase &
     | { kind: 'types'; lengthM: number; count: number; gapTicks: number; damageScale: number; finisher: { slow: number; durationTicks: number } }
     /** 후보 명단의 직업 기술. 수치는 jobs.ts 에, 마무리는 역할마다 하나씩 있다. */
     | { kind: 'job'; job: Job; extra: Extra }
+    /** 새로 만든 100명의 기술: 형태 하나와 효과 하나의 짝. crafts.ts */
+    | { kind: 'craft'; form: Form; effect: Effect }
   );
 export type SkillDef = InkLaneSkill | DashSkill | PressSkill | CampaignSkill;
 export type SkillKind = SkillDef['kind'];

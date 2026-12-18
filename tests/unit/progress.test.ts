@@ -39,11 +39,11 @@ describe('보상과 성장', () => {
     expect([ok.gain?.recruitId, isRecruitOpen(ok.progress, '1-3')]).toEqual(['NF-083-01', false]);
     expect(win(ok.progress, '1-3').gain?.recruitId).toBeNull();
   });
-  it('아홉 골목과 세 영입을 마치면 개별 대원 15명이 모이고, 재도전 세 번으로 셋이 더 합류한다', () => {
+  it('아홉 골목과 세 영입을 마치면 개별 대원 15명이 모이고, 재도전 세 번으로 아홉이 더 합류한다', () => {
     let p = newProgress();
     for (const s of STAGES) p = win(p, s.id).progress;
     for (const s of STAGES) if (s.recruitId) p = win(p, s.id).progress;
-    expect([p.unlocked.length, new Set(p.unlocked).size, p.points]).toEqual([18, 18, 30]);
+    expect([p.unlocked.length, new Set(p.unlocked).size, p.points]).toEqual([24, 24, 30]);
     expect(HEROES.slice(0, CORE_COUNT).every((h) => p.unlocked.includes(h.def.id))).toBe(true);
     expect(parseProgress(structuredClone(p))).toEqual(p);
   });

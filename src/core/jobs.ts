@@ -6,12 +6,12 @@ import { type BattleState, type Enemy, EPS, isBoss, isInked, isMinion, shieldOf,
 
 const near = (s: BattleState) => (a: Enemy, b: Enemy) => Math.abs(a.x - s.heroX) - Math.abs(b.x - s.heroX) || a.id - b.id;
 /** 바라보는 쪽 m 안의 적, 가까운 순. 방벽은 뺀다. */
-const ahead = (s: BattleState, m: number): Enemy[] =>
+export const ahead = (s: BattleState, m: number): Enemy[] =>
   s.enemies.filter((e) => e.kind !== 'wall' && (e.x - s.heroX) * s.facing >= -EPS && (e.x - s.heroX) * s.facing <= m + EPS).sort(near(s));
-const around = (s: BattleState, m: number): Enemy[] => s.enemies.filter((e) => Math.abs(e.x - s.heroX) <= m + EPS).sort(near(s));
+export const around = (s: BattleState, m: number): Enemy[] => s.enemies.filter((e) => Math.abs(e.x - s.heroX) <= m + EPS).sort(near(s));
 /** 선두: 수선국에 가장 가까이 온 적 */
 const lead = (s: BattleState, m: number): Enemy | undefined => around(s, m).sort((a, b) => a.x - b.x || a.id - b.id)[0];
-const front = (s: BattleState, n: number): Soldier[] => troops(s).sort((a, b) => b.x - a.x || a.id - b.id).slice(0, n);
+export const front = (s: BattleState, n: number): Soldier[] => troops(s).sort((a, b) => b.x - a.x || a.id - b.id).slice(0, n);
 const windingBoss = (s: BattleState, m: number): Enemy | undefined => (s.boss?.slamLandTick != null ? ahead(s, m).find(isBoss) : undefined);
 
 /** 지금 쓰면 효과가 나는가. 접어서 적을 데려오는 경우는 skills.ts 가 따로 본다. */
@@ -258,7 +258,7 @@ function applyExtra(s: BattleState, slot: Slot, e: Extra): void {
   }
 }
 
-function finish(s: BattleState, slot: Slot, role: JobRole, atk: number, main: Enemy | undefined, fromX: number): void {
+export function finish(s: BattleState, slot: Slot, role: JobRole, atk: number, main: Enemy | undefined, fromX: number): void {
   switch (role) {
     case '근접':
       if (main) s.pending.push({ ref: { t: 'enemy', id: main.id }, amount: computeDamage(atk, F.근접.scale, defOf(s, main), takenMultOf(s, main)), source: 'ally', heavy: true });

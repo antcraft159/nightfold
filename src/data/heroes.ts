@@ -1,4 +1,5 @@
 import { type BossKind, type CampaignSkill, FIRST_BATTLE, type HeroDef } from './battleData';
+import { CRAFTS, craftRole, craftText, EFFECTS, FORMS } from './crafts';
 import { extraText, JOBS, ROLE_FINISH } from './jobs';
 import { RECRUITS } from './recruits';
 
@@ -157,7 +158,23 @@ const JOINED: readonly HeroInfo[] = RECRUITS.map((r) => {
   };
 });
 
-export const HEROES: readonly HeroInfo[] = [...CORE, ...JOINED];
+const ROLE_COOLDOWN = { 방어: 720, 근접: 600, 기동: 540, 원거리: 660, 제어: 780, 지원: 840 } as const;
+/** 새로 만든 100명. 기술은 형태와 효과의 짝이고 같은 짝은 없다. 마무리는 역할 공통이다. */
+const CRAFTED: readonly HeroInfo[] = CRAFTS.map((c) => {
+  const role = craftRole(c.form, c.effect);
+  const fin = ROLE_FINISH[role];
+  return {
+    def: hero(c.id, c.name, role, { kind: 'craft', name: c.skillName, cooldownTicks: ROLE_COOLDOWN[role], form: c.form, effect: c.effect }),
+    district: c.district,
+    look: `${c.district} 색 옷의 종이 인형. ${FORMS[c.form].look}, 가슴에 ${EFFECTS[c.effect].word} 표식`,
+    skill: craftText(c.form, c.effect),
+    third: fin.text,
+    hint: fin.hint,
+    line: `${FORMS[c.form].line} ${EFFECTS[c.effect].line}`,
+  };
+});
+
+export const HEROES: readonly HeroInfo[] = [...CORE, ...JOINED, ...CRAFTED];
 export const CORE_COUNT = CORE.length;
 
 const BY_ID = new Map(HEROES.map((h) => [h.def.id, h]));

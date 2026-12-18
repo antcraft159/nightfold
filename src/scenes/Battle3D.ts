@@ -6,6 +6,7 @@ import { previewRelay } from '../core/relay';
 import { bossDanger, type BattleEvent, type BattleState, type Enemy, isBoss, isInked, isStaggered, isStunned, shieldOf, type Slot, type Soldier } from '../core/state';
 import { ASSUMED, type BossKind } from '../data/battleData';
 import { HEROES } from '../data/heroes';
+import { craftRole } from '../data/crafts';
 import { JOBS } from '../data/jobs';
 import type { BattleView, SceneLink } from './BattleScene';
 import { AURA_TEXT, ROLE_CUE, SKILL_CUE } from './cues';
@@ -920,7 +921,7 @@ class Battle3D {
       case 'skill': {
         this.heroAct = 0.45;
         const sk = s.data.heroes[e.slot].skill;
-        const role = sk.kind === 'job' ? JOBS[sk.job].role : null;
+        const role = sk.kind === 'job' ? JOBS[sk.job].role : sk.kind === 'craft' ? craftRole(sk.form, sk.effect) : null;
         play(role ? ROLE_CUE[role] : SKILL_CUE[e.kind]);
         if (e.kind === 'press' || e.kind === 'pry') {
           this.ring(e.toX, 3, 0.35, C.copper);

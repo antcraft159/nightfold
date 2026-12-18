@@ -8,6 +8,7 @@ import { type BattleState, bossEnemy, type Commands, createBattle, type EnemyKin
 import type { SoldierKind } from '../../src/data/battleData';
 import { CORE_COUNT, HEROES, heroInfo, STARTERS } from '../../src/data/heroes';
 import { EXTRA_KINDS, JOBS } from '../../src/data/jobs';
+import { CRAFTS } from '../../src/data/crafts';
 import { RECRUITS } from '../../src/data/recruits';
 import { buildBattle, type Party, STAGES } from '../../src/data/stages';
 
@@ -51,7 +52,7 @@ describe('명단', () => {
   it('40명의 ID, 이름, 구역, 작업반, 역할, 직업, 기술 이름, 대기시간, 부가 효과가 data/candidates.json 과 같다', () => {
     expect(RECRUITS.length).toBe(40);
     expect(new Set(RECRUITS.map((r) => r.id)).size).toBe(40);
-    expect(HEROES.length).toBe(CORE_COUNT + 40);
+    expect(HEROES.length).toBe(CORE_COUNT + 40 + CRAFTS.length);
     const tail: Record<string, RegExp> = {
       selfHeal: /자신의 체력 (\d+) 회복\.$/, selfShield: /자신에게 4초간 보호막 (\d+) 부여\.$/, selfDef: /자신에게 4초간 방어력 (\d+) 추가\.$/, nextHit: /다음 기본 공격에 피해 (\d+) 추가\.$/,
       baseRepair: /아군 기지의 체력 (\d+) 복구\.$/, command: /지휘력 (\d+) 획득\.$/, frontHeal: /전열 병사 한 명의 체력 (\d+) 회복\.$/, farHeal: /가장 먼 아군 병사의 체력 (\d+) 회복\.$/,
@@ -101,10 +102,10 @@ describe('합류', () => {
     expect([nextJoin(p, '1-1'), win(p, '1-1').gain?.heroId]).toEqual([null, null]);
     expect(parseProgress(structuredClone(p))).toEqual(p);
   });
-  it('모든 골목을 끝까지 돌면 55명이 모이고, 얻은 적 없는 대원이 든 기록은 거부한다', () => {
+  it('모든 골목을 끝까지 돌면 155명이 모이고, 얻은 적 없는 대원이 든 기록은 거부한다', () => {
     let p = newProgress();
-    for (const s of STAGES) for (let i = 0; i <= s.joinIds.length; i++) p = win(p, s.id).progress;
-    expect([p.unlocked.length, new Set(p.unlocked).size]).toEqual([55, 55]);
+    for (const s of STAGES) for (let i = 0; i <= Math.max(s.joinIds.length, Math.ceil(s.craftIds.length / 2)); i++) p = win(p, s.id).progress;
+    expect([p.unlocked.length, new Set(p.unlocked).size]).toEqual([155, 155]);
     expect(parseProgress(structuredClone(p))).toEqual(p);
     const fresh = win(newProgress(), '1-1').progress;
     expect(() => parseProgress({ ...fresh, unlocked: [...fresh.unlocked, 'NF-009-10'] })).toThrow('얻은 기록');

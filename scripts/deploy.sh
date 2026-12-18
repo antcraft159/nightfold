@@ -10,7 +10,7 @@ npm test
 npm run build
 
 # 빌드 결과에 예상 밖의 파일이 섞이면 올리지 않는다.
-extra=$(find dist -type f ! -path dist/index.html ! -path dist/licenses.md ! -path 'dist/assets/*.js' ! -path 'dist/assets/*.css')
+extra=$(find dist -type f ! -path dist/index.html ! -path dist/licenses.md ! -path dist/sitemap.xml ! -path 'dist/assets/*.js' ! -path 'dist/assets/*.css')
 if [ -n "$extra" ]; then
   echo "배포 중단: 예상하지 않은 파일이 있습니다."; echo "$extra"; exit 1
 fi

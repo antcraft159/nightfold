@@ -25,7 +25,7 @@ const check = (name, ok, detail = '') => {
 try {
   if (!process.argv[3]) {
     const files = readdirSync(dist, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => f.name);
-    check('배포 폴더에 게임 파일만 있다', files.every((f) => /^(index\.html|licenses\.md|.+\.(js|css))$/.test(f)), files.join(', '));
+    check('배포 폴더에 게임 파일만 있다', files.every((f) => /^(index\.html|licenses\.md|sitemap\.xml|.+\.(js|css))$/.test(f)), files.join(', '));
   }
   const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   const page = await ctx.newPage();
@@ -37,6 +37,7 @@ try {
   await page.goto(url);
   await page.waitForSelector('#start');
   check('시험용 통로가 빠져 있다', await page.evaluate(() => !('__nightfold' in window)));
+  check('검색엔진이 읽을 설명이 있고 색인을 막지 않는다', await page.evaluate(() => !document.querySelector('meta[name=robots]') && (document.querySelector('meta[name=description]')?.content.length ?? 0) > 40 && !!document.querySelector('link[rel=canonical]')));
 
   // 전투 파일을 못 받으면 알리고, 연결이 돌아오면 이어진다.
   blocked = true;

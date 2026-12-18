@@ -50,7 +50,7 @@ try {
   await pc.evaluate(() => scrollTo(0, document.body.scrollHeight));
   await pc.waitForTimeout(300);
   const end = await pc.evaluate(() => [window.__nightfold.home.portraits.drawn, [...document.querySelectorAll('.row-card canvas')].at(-1).width, document.querySelector('.row-card canvas').width]);
-  check('화면 밖 초상은 그리지 않고 지나가면 비운다', small < 15 && end[0] < 15 && end[1] > 0 && end[2] === 0, `15명 가운데 ${small}명, 끝으로 내리면 ${end[0]}명`);
+  check('화면 밖 초상은 그리지 않고 지나가면 비운다', small < 15 && end[0] < 15 && end[1] > 0 && end[2] === 0, `명단 가운데 ${small}명, 끝으로 내리면 ${end[0]}명`);
   await pc.setViewportSize({ width: 1280, height: 800 });
   await pc.click('[data-key=tab-go]');
 

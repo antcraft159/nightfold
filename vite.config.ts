@@ -1,5 +1,7 @@
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
+
+const SITE = 'https://antcraft159.github.io/nightfold-play/';
 
 /** Phaser 파일 안에 묶여 있어 자동 목록에 나오지 않는 코드의 고지문을 덧붙인다. */
 const notices = {
@@ -7,6 +9,8 @@ const notices = {
   apply: 'build' as const,
   writeBundle(opt: { dir?: string }) {
     appendFileSync(`${opt.dir}/licenses.md`, `\n${readFileSync(new URL('./NOTICES.md', import.meta.url), 'utf8')}`);
+    // 검색엔진에 알릴 주소 목록. 공개 주소가 바뀌면 index.html 의 canonical 과 함께 고친다.
+    writeFileSync(`${opt.dir}/sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${SITE}</loc><lastmod>${new Date().toISOString().slice(0, 10)}</lastmod></url></urlset>\n`);
   },
 };
 
